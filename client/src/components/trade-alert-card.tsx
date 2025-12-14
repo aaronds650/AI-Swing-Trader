@@ -19,7 +19,9 @@ import {
   ArrowUpRight,
   ClipboardCheck,
   XCircle,
-  CheckCircle
+  CheckCircle,
+  Zap,
+  Gauge
 } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -126,6 +128,20 @@ export function TradeAlertCard({ alert, compact = false }: TradeAlertCardProps) 
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <Badge 
+              variant="outline" 
+              className={`gap-1 ${
+                alert.confidence === 'high' 
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' 
+                  : alert.confidence === 'medium'
+                  ? 'border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                  : 'border-muted-foreground/30 bg-muted/50 text-muted-foreground'
+              }`}
+              data-testid={`badge-confidence-${alert.id}`}
+            >
+              {alert.confidence === 'high' ? <Zap className="h-3 w-3" /> : <Gauge className="h-3 w-3" />}
+              {alert.confidence.charAt(0).toUpperCase() + alert.confidence.slice(1)}
+            </Badge>
             <Badge 
               variant="outline" 
               className={`gap-1 ${directionBg} ${directionColor} border-0`}

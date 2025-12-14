@@ -43,6 +43,77 @@ interface AIReviewResult {
   commentary: string;
 }
 
+/**
+ * Calculate confidence tier based on indicator confluence and peer review alignment
+ * @param indicators - Array of indicators used in the setup
+ * @param peerReviewAgrees - Whether the peer AI agrees with the setup
+ * @param riskRewardRatio - The risk/reward ratio of the trade
+ * @param aiConfidence - The AI's own confidence assessment
+ * @returns 'high' | 'medium' | 'low'
+ */
+function calculateConfidenceTier(
+  indicators: string[],
+  peerReviewAgrees: boolean,
+  riskRewardRatio: number,
+  aiConfidence?: 'high' | 'medium' | 'low'
+): 'high' | 'medium' | 'low' {
+  let score = 0;
+
+  // Indicator confluence scoring (max 4 points)
+  // More indicators = stronger confluence
+  const indicatorCount = indicators.length;
+  if (indicatorCount >= 4) {
+    score += 4;
+  } else if (indicatorCount >= 3) {
+    score += 3;
+  } else if (indicatorCount >= 2) {
+    score += 2;
+  } else {
+    score += 1;
+  }
+
+  // Key indicator bonus (max 2 points)
+  // Ichimoku Cloud and EMA confluence are particularly valuable
+  const hasIchimoku = indicators.some(i => i.toLowerCase().includes('ichimoku'));
+  const hasEMA = indicators.some(i => i.toLowerCase().includes('ema'));
+  if (hasIchimoku && hasEMA) {
+    score += 2;
+  } else if (hasIchimoku || hasEMA) {
+    score += 1;
+  }
+
+  // Peer review alignment (max 3 points)
+  // This is critical - if the other AI agrees, confidence increases significantly
+  if (peerReviewAgrees) {
+    score += 3;
+  }
+
+  // Risk/reward scoring (max 2 points)
+  if (riskRewardRatio >= 3) {
+    score += 2;
+  } else if (riskRewardRatio >= 2) {
+    score += 1;
+  }
+
+  // AI's own confidence as a tiebreaker (max 1 point)
+  if (aiConfidence === 'high') {
+    score += 1;
+  }
+
+  // Determine tier based on total score
+  // Max possible score: 12
+  // High: 9-12 points
+  // Medium: 5-8 points
+  // Low: 0-4 points
+  if (score >= 9) {
+    return 'high';
+  } else if (score >= 5) {
+    return 'medium';
+  } else {
+    return 'low';
+  }
+}
+
 interface DualAIResult {
   alert?: InsertTradeAlert;
   watchlistItem?: InsertWatchlistItem;
@@ -223,6 +294,16 @@ export async function scanTickerWithDualAI(
     ? await getReviewFromOpenAI(reviewPrompt)
     : await getReviewFromGrok(reviewPrompt);
 
+  // Calculate confidence tier based on indicator confluence and peer review alignment
+  const indicators = primaryResult.indicators || ['Ichimoku Cloud', 'EMA'];
+  const riskReward = primaryResult.riskRewardRatio || 2.0;
+  const calculatedConfidence = calculateConfidenceTier(
+    indicators,
+    review.agrees,
+    riskReward,
+    primaryResult.confidence
+  );
+
   const alert: InsertTradeAlert = {
     ticker,
     timeframe,
@@ -234,16 +315,16 @@ export async function scanTickerWithDualAI(
     takeProfit1: primaryResult.takeProfit1 || technicalData.currentPrice * (primaryResult.direction === 'long' ? 1.05 : 0.95),
     takeProfit2: primaryResult.takeProfit2,
     takeProfit3: primaryResult.takeProfit3,
-    riskRewardRatio: primaryResult.riskRewardRatio || 2.0,
+    riskRewardRatio: riskReward,
     originatingAI,
     ai1Rationale: primaryResult.rationale || 'Technical setup identified based on indicator confluence.',
     ai2Commentary: review.commentary,
     ai2Agreement: review.agrees,
-    indicatorsUsed: primaryResult.indicators || ['Ichimoku Cloud', 'EMA'],
+    indicatorsUsed: indicators,
     additionalTimeframes: [],
     risks: primaryResult.risks || [],
-    confidence: primaryResult.confidence || 'medium',
-    priority: primaryResult.confidence === 'high' ? 1 : primaryResult.confidence === 'medium' ? 2 : 3,
+    confidence: calculatedConfidence,
+    priority: calculatedConfidence === 'high' ? 1 : calculatedConfidence === 'medium' ? 2 : 3,
     status: 'active',
   };
 
