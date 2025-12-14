@@ -85,6 +85,25 @@ export const insertScanStatusSchema = createInsertSchema(scanStatus).omit({
 export type InsertScanStatus = z.infer<typeof insertScanStatusSchema>;
 export type ScanStatus = typeof scanStatus.$inferSelect;
 
+// Trade Outcome - logs actual trade results for performance tracking
+export const tradeOutcomes = pgTable("trade_outcomes", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  alertId: varchar("alert_id").notNull().references(() => tradeAlerts.id),
+  outcome: text("outcome").notNull(), // 'sl_hit', 'tp1_hit', 'tp2_hit', 'tp3_hit', 'manual_exit', 'expired'
+  exitPrice: real("exit_price"),
+  profitLossPercent: real("profit_loss_percent"),
+  notes: text("notes"),
+  recordedAt: timestamp("recorded_at").defaultNow().notNull(),
+});
+
+export const insertTradeOutcomeSchema = createInsertSchema(tradeOutcomes).omit({
+  id: true,
+  recordedAt: true,
+});
+
+export type InsertTradeOutcome = z.infer<typeof insertTradeOutcomeSchema>;
+export type TradeOutcome = typeof tradeOutcomes.$inferSelect;
+
 // Keep users table for future auth
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

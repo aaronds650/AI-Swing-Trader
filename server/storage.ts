@@ -4,7 +4,8 @@ import {
   type WatchlistItem, type InsertWatchlistItem,
   type ScanStatus, type InsertScanStatus,
   type ScanStatusDisplay,
-  users, tradeAlerts, watchlistItems, scanStatus
+  type TradeOutcome, type InsertTradeOutcome,
+  users, tradeAlerts, watchlistItems, scanStatus, tradeOutcomes
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, or, gte, sql } from "drizzle-orm";
@@ -16,6 +17,7 @@ export interface IStorage {
   
   getAlerts(): Promise<TradeAlert[]>;
   getActiveAlerts(): Promise<TradeAlert[]>;
+  getClosedAlerts(): Promise<TradeAlert[]>;
   getAlertById(id: string): Promise<TradeAlert | undefined>;
   createAlert(alert: InsertTradeAlert): Promise<TradeAlert>;
   updateAlertStatus(id: string, status: string): Promise<TradeAlert | undefined>;
@@ -38,6 +40,10 @@ export interface IStorage {
   updateScanProgress(tickersScanned: number, alertsGenerated?: number): Promise<ScanStatus>;
   completeScan(alertsGenerated: number, nextScan: Date): Promise<ScanStatus>;
   failScan(errorMessage: string): Promise<ScanStatus>;
+  
+  getOutcomesByAlertId(alertId: string): Promise<TradeOutcome[]>;
+  getAllOutcomes(): Promise<TradeOutcome[]>;
+  createOutcome(outcome: InsertTradeOutcome): Promise<TradeOutcome>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -86,6 +92,16 @@ export class DatabaseStorage implements IStorage {
   async getActiveAlerts(): Promise<TradeAlert[]> {
     return await db.select().from(tradeAlerts)
       .where(eq(tradeAlerts.status, 'active'))
+      .orderBy(desc(tradeAlerts.createdAt));
+  }
+
+  async getClosedAlerts(): Promise<TradeAlert[]> {
+    return await db.select().from(tradeAlerts)
+      .where(or(
+        eq(tradeAlerts.status, 'closed'),
+        eq(tradeAlerts.status, 'expired'),
+        eq(tradeAlerts.status, 'triggered')
+      ))
       .orderBy(desc(tradeAlerts.createdAt));
   }
 
@@ -276,6 +292,23 @@ export class DatabaseStorage implements IStorage {
       completedAt: new Date(),
       errorMessage,
     });
+  }
+
+  async getOutcomesByAlertId(alertId: string): Promise<TradeOutcome[]> {
+    return await db.select().from(tradeOutcomes)
+      .where(eq(tradeOutcomes.alertId, alertId))
+      .orderBy(desc(tradeOutcomes.recordedAt));
+  }
+
+  async getAllOutcomes(): Promise<TradeOutcome[]> {
+    return await db.select().from(tradeOutcomes)
+      .orderBy(desc(tradeOutcomes.recordedAt));
+  }
+
+  async createOutcome(insertOutcome: InsertTradeOutcome): Promise<TradeOutcome> {
+    const [outcome] = await db.insert(tradeOutcomes).values(insertOutcome).returning();
+    await this.updateAlertStatus(insertOutcome.alertId, 'closed');
+    return outcome;
   }
 }
 

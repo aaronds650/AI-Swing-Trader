@@ -25,6 +25,7 @@ export default function HistoryPage() {
     );
   });
 
+  const closedAlerts = filteredAlerts.filter((a) => a.status === 'closed');
   const expiredAlerts = filteredAlerts.filter((a) => a.status === 'expired');
   const triggeredAlerts = filteredAlerts.filter((a) => a.status === 'triggered');
 
@@ -40,9 +41,13 @@ export default function HistoryPage() {
             Review past trade setups and their outcomes
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
           <Badge variant="outline" className="gap-1.5 font-mono">
             <TrendingUp className="h-3 w-3 text-emerald-500" />
+            {closedAlerts.length} Closed
+          </Badge>
+          <Badge variant="outline" className="gap-1.5 font-mono">
+            <TrendingUp className="h-3 w-3 text-amber-500" />
             {triggeredAlerts.length} Triggered
           </Badge>
           <Badge variant="outline" className="gap-1.5 font-mono">

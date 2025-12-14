@@ -2,6 +2,7 @@ import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { runFullScan, runWatchlistScan, initializeScheduler, getScanningStatus } from "./scheduler";
+import { insertTradeAlertSchema, insertTradeOutcomeSchema } from "@shared/schema";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -28,6 +29,16 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/alerts/history", async (req: Request, res: Response) => {
+    try {
+      const alerts = await storage.getClosedAlerts();
+      res.json(alerts);
+    } catch (error) {
+      console.error("Error fetching alert history:", error);
+      res.status(500).json({ error: "Failed to fetch alert history" });
+    }
+  });
+
   app.get("/api/alerts/:id", async (req: Request, res: Response) => {
     try {
       const alert = await storage.getAlertById(req.params.id);
@@ -41,10 +52,25 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/alerts", async (req: Request, res: Response) => {
+    try {
+      const parsed = insertTradeAlertSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid alert data", details: parsed.error.errors });
+      }
+      
+      const alert = await storage.createAlert(parsed.data);
+      res.status(201).json(alert);
+    } catch (error) {
+      console.error("Error creating alert:", error);
+      res.status(500).json({ error: "Failed to create alert" });
+    }
+  });
+
   app.patch("/api/alerts/:id/status", async (req: Request, res: Response) => {
     try {
       const { status } = req.body;
-      if (!['active', 'expired', 'triggered'].includes(status)) {
+      if (!['active', 'expired', 'triggered', 'closed'].includes(status)) {
         return res.status(400).json({ error: "Invalid status" });
       }
       
@@ -151,6 +177,46 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching stats:", error);
       res.status(500).json({ error: "Failed to fetch stats" });
+    }
+  });
+
+  app.get("/api/outcomes", async (req: Request, res: Response) => {
+    try {
+      const outcomes = await storage.getAllOutcomes();
+      res.json(outcomes);
+    } catch (error) {
+      console.error("Error fetching outcomes:", error);
+      res.status(500).json({ error: "Failed to fetch outcomes" });
+    }
+  });
+
+  app.get("/api/alerts/:id/outcomes", async (req: Request, res: Response) => {
+    try {
+      const outcomes = await storage.getOutcomesByAlertId(req.params.id);
+      res.json(outcomes);
+    } catch (error) {
+      console.error("Error fetching outcomes:", error);
+      res.status(500).json({ error: "Failed to fetch outcomes" });
+    }
+  });
+
+  app.post("/api/outcomes", async (req: Request, res: Response) => {
+    try {
+      const parsed = insertTradeOutcomeSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid outcome data", details: parsed.error.errors });
+      }
+      
+      const alert = await storage.getAlertById(parsed.data.alertId);
+      if (!alert) {
+        return res.status(404).json({ error: "Alert not found" });
+      }
+      
+      const outcome = await storage.createOutcome(parsed.data);
+      res.status(201).json(outcome);
+    } catch (error) {
+      console.error("Error creating outcome:", error);
+      res.status(500).json({ error: "Failed to create outcome" });
     }
   });
 
