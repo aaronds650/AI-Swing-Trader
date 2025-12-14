@@ -3,9 +3,11 @@ import {
   type TradeAlert, type InsertTradeAlert,
   type WatchlistItem, type InsertWatchlistItem,
   type ScanStatus, type InsertScanStatus,
-  type ScanStatusDisplay
+  type ScanStatusDisplay,
+  users, tradeAlerts, watchlistItems, scanStatus
 } from "@shared/schema";
-import { randomUUID } from "crypto";
+import { db } from "./db";
+import { eq, desc, and, or, gte, sql } from "drizzle-orm";
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
@@ -38,30 +40,7 @@ export interface IStorage {
   failScan(errorMessage: string): Promise<ScanStatus>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-  private alerts: Map<string, TradeAlert>;
-  private watchlist: Map<string, WatchlistItem>;
-  private currentScanStatus: ScanStatus;
-
-  constructor() {
-    this.users = new Map();
-    this.alerts = new Map();
-    this.watchlist = new Map();
-    this.currentScanStatus = {
-      id: randomUUID(),
-      scanType: 'full_universe',
-      status: 'idle',
-      startedAt: null,
-      completedAt: null,
-      tickersScanned: 0,
-      totalTickers: 0,
-      alertsGenerated: 0,
-      nextScheduledScan: this.getNextScheduledScan(),
-      errorMessage: null,
-    };
-  }
-
+export class DatabaseStorage implements IStorage {
   private getNextScheduledScan(): Date {
     const now = new Date();
     const et = new Date(now.toLocaleString("en-US", { timeZone: "America/New_York" }));
@@ -86,139 +65,161 @@ export class MemStorage implements IStorage {
   }
 
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user || undefined;
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
+    const [user] = await db.insert(users).values(insertUser).returning();
     return user;
   }
 
   async getAlerts(): Promise<TradeAlert[]> {
-    return Array.from(this.alerts.values()).sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
+    return await db.select().from(tradeAlerts).orderBy(desc(tradeAlerts.createdAt));
   }
 
   async getActiveAlerts(): Promise<TradeAlert[]> {
-    return (await this.getAlerts()).filter(a => a.status === 'active');
+    return await db.select().from(tradeAlerts)
+      .where(eq(tradeAlerts.status, 'active'))
+      .orderBy(desc(tradeAlerts.createdAt));
   }
 
   async getAlertById(id: string): Promise<TradeAlert | undefined> {
-    return this.alerts.get(id);
+    const [alert] = await db.select().from(tradeAlerts).where(eq(tradeAlerts.id, id));
+    return alert || undefined;
   }
 
   async createAlert(insertAlert: InsertTradeAlert): Promise<TradeAlert> {
-    const id = randomUUID();
-    const alert: TradeAlert = {
-      ...insertAlert,
-      id,
-      createdAt: new Date(),
-    };
-    this.alerts.set(id, alert);
+    const [alert] = await db.insert(tradeAlerts).values(insertAlert).returning();
     return alert;
   }
 
   async updateAlertStatus(id: string, status: string): Promise<TradeAlert | undefined> {
-    const alert = this.alerts.get(id);
-    if (!alert) return undefined;
-    const updated = { ...alert, status };
-    this.alerts.set(id, updated);
-    return updated;
+    const [updated] = await db.update(tradeAlerts)
+      .set({ status })
+      .where(eq(tradeAlerts.id, id))
+      .returning();
+    return updated || undefined;
   }
 
   async getRecentAlertByTicker(ticker: string, timeframe: string): Promise<TradeAlert | undefined> {
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    return Array.from(this.alerts.values()).find(
-      a => a.ticker === ticker && 
-           a.timeframe === timeframe && 
-           new Date(a.createdAt) > oneDayAgo &&
-           a.status === 'active'
-    );
+    const [alert] = await db.select().from(tradeAlerts)
+      .where(and(
+        eq(tradeAlerts.ticker, ticker),
+        eq(tradeAlerts.timeframe, timeframe),
+        eq(tradeAlerts.status, 'active'),
+        gte(tradeAlerts.createdAt, oneDayAgo)
+      ))
+      .limit(1);
+    return alert || undefined;
   }
 
   async getTodayAlertCount(): Promise<number> {
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
-    return Array.from(this.alerts.values()).filter(
-      a => new Date(a.createdAt) >= startOfDay
-    ).length;
+    const result = await db.select({ count: sql<number>`count(*)::int` })
+      .from(tradeAlerts)
+      .where(gte(tradeAlerts.createdAt, startOfDay));
+    return result[0]?.count || 0;
   }
 
   async getWatchlist(): Promise<WatchlistItem[]> {
-    return Array.from(this.watchlist.values()).sort(
-      (a, b) => new Date(b.addedAt).getTime() - new Date(a.addedAt).getTime()
-    );
+    return await db.select().from(watchlistItems).orderBy(desc(watchlistItems.addedAt));
   }
 
   async getActiveWatchlist(): Promise<WatchlistItem[]> {
-    return (await this.getWatchlist()).filter(
-      w => w.status === 'forming' || w.status === 'ready'
-    );
+    return await db.select().from(watchlistItems)
+      .where(or(
+        eq(watchlistItems.status, 'forming'),
+        eq(watchlistItems.status, 'ready')
+      ))
+      .orderBy(desc(watchlistItems.addedAt));
   }
 
   async getWatchlistItemById(id: string): Promise<WatchlistItem | undefined> {
-    return this.watchlist.get(id);
+    const [item] = await db.select().from(watchlistItems).where(eq(watchlistItems.id, id));
+    return item || undefined;
   }
 
   async getWatchlistItemByTicker(ticker: string, timeframe: string): Promise<WatchlistItem | undefined> {
-    return Array.from(this.watchlist.values()).find(
-      w => w.ticker === ticker && w.timeframe === timeframe && 
-           (w.status === 'forming' || w.status === 'ready')
-    );
+    const [item] = await db.select().from(watchlistItems)
+      .where(and(
+        eq(watchlistItems.ticker, ticker),
+        eq(watchlistItems.timeframe, timeframe),
+        or(
+          eq(watchlistItems.status, 'forming'),
+          eq(watchlistItems.status, 'ready')
+        )
+      ))
+      .limit(1);
+    return item || undefined;
   }
 
   async createWatchlistItem(insertItem: InsertWatchlistItem): Promise<WatchlistItem> {
-    const id = randomUUID();
-    const item: WatchlistItem = {
-      ...insertItem,
-      id,
-      addedAt: new Date(),
-      lastScanned: new Date(),
-    };
-    this.watchlist.set(id, item);
+    const [item] = await db.insert(watchlistItems).values(insertItem).returning();
     return item;
   }
 
   async updateWatchlistItem(id: string, updates: Partial<WatchlistItem>): Promise<WatchlistItem | undefined> {
-    const item = this.watchlist.get(id);
-    if (!item) return undefined;
-    const updated = { ...item, ...updates };
-    this.watchlist.set(id, updated);
-    return updated;
+    const [updated] = await db.update(watchlistItems)
+      .set(updates)
+      .where(eq(watchlistItems.id, id))
+      .returning();
+    return updated || undefined;
   }
 
   async removeWatchlistItem(id: string): Promise<boolean> {
-    return this.watchlist.delete(id);
+    const result = await db.delete(watchlistItems).where(eq(watchlistItems.id, id));
+    return (result.rowCount ?? 0) > 0;
   }
 
   async decrementScansRemaining(): Promise<void> {
-    for (const [id, item] of this.watchlist.entries()) {
-      if (item.status === 'forming' && item.scansRemaining > 0) {
-        const newScans = item.scansRemaining - 1;
-        if (newScans <= 0) {
-          this.watchlist.set(id, { ...item, scansRemaining: 0, status: 'expired' });
-        } else {
-          this.watchlist.set(id, { ...item, scansRemaining: newScans });
-        }
-      }
-    }
+    await db.update(watchlistItems)
+      .set({ 
+        scansRemaining: sql`${watchlistItems.scansRemaining} - 1`,
+        status: sql`CASE WHEN ${watchlistItems.scansRemaining} <= 1 THEN 'expired' ELSE ${watchlistItems.status} END`
+      })
+      .where(and(
+        eq(watchlistItems.status, 'forming'),
+        sql`${watchlistItems.scansRemaining} > 0`
+      ));
   }
 
   async getScanStatus(): Promise<ScanStatus | undefined> {
-    return this.currentScanStatus;
+    const [status] = await db.select().from(scanStatus).limit(1);
+    if (!status) {
+      const [newStatus] = await db.insert(scanStatus).values({
+        scanType: 'full_universe',
+        status: 'idle',
+        tickersScanned: 0,
+        totalTickers: 0,
+        alertsGenerated: 0,
+        nextScheduledScan: this.getNextScheduledScan(),
+      }).returning();
+      return newStatus;
+    }
+    return status;
   }
 
   async getScanStatusDisplay(): Promise<ScanStatusDisplay> {
-    const s = this.currentScanStatus;
+    const s = await this.getScanStatus();
+    if (!s) {
+      return {
+        isScanning: false,
+        scanType: null,
+        progress: 0,
+        tickersScanned: 0,
+        totalTickers: 0,
+        nextScanTime: null,
+        lastScanTime: null,
+      };
+    }
     return {
       isScanning: s.status === 'scanning',
       scanType: s.scanType as 'full_universe' | 'watchlist_only',
@@ -231,13 +232,16 @@ export class MemStorage implements IStorage {
   }
 
   async updateScanStatus(updates: Partial<ScanStatus>): Promise<ScanStatus> {
-    this.currentScanStatus = { ...this.currentScanStatus, ...updates };
-    return this.currentScanStatus;
+    const current = await this.getScanStatus();
+    const [updated] = await db.update(scanStatus)
+      .set(updates)
+      .where(eq(scanStatus.id, current!.id))
+      .returning();
+    return updated;
   }
 
   async startScan(scanType: 'full_universe' | 'watchlist_only', totalTickers: number): Promise<ScanStatus> {
-    this.currentScanStatus = {
-      ...this.currentScanStatus,
+    return await this.updateScanStatus({
       scanType,
       status: 'scanning',
       startedAt: new Date(),
@@ -246,39 +250,33 @@ export class MemStorage implements IStorage {
       totalTickers,
       alertsGenerated: 0,
       errorMessage: null,
-    };
-    return this.currentScanStatus;
+    });
   }
 
   async updateScanProgress(tickersScanned: number, alertsGenerated?: number): Promise<ScanStatus> {
-    this.currentScanStatus = {
-      ...this.currentScanStatus,
+    const current = await this.getScanStatus();
+    return await this.updateScanStatus({
       tickersScanned,
-      alertsGenerated: alertsGenerated ?? this.currentScanStatus.alertsGenerated,
-    };
-    return this.currentScanStatus;
+      alertsGenerated: alertsGenerated ?? current!.alertsGenerated,
+    });
   }
 
   async completeScan(alertsGenerated: number, nextScan: Date): Promise<ScanStatus> {
-    this.currentScanStatus = {
-      ...this.currentScanStatus,
+    return await this.updateScanStatus({
       status: 'completed',
       completedAt: new Date(),
       alertsGenerated,
       nextScheduledScan: nextScan,
-    };
-    return this.currentScanStatus;
+    });
   }
 
   async failScan(errorMessage: string): Promise<ScanStatus> {
-    this.currentScanStatus = {
-      ...this.currentScanStatus,
+    return await this.updateScanStatus({
       status: 'error',
       completedAt: new Date(),
       errorMessage,
-    };
-    return this.currentScanStatus;
+    });
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
