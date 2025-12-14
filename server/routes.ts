@@ -220,5 +220,112 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/analytics", async (req: Request, res: Response) => {
+    try {
+      const outcomes = await storage.getAllOutcomes();
+      const alerts = await storage.getAlerts();
+      
+      const alertMap = new Map(alerts.map(a => [a.id, a]));
+      
+      const outcomesWithAlerts = outcomes.map(o => ({
+        ...o,
+        alert: alertMap.get(o.alertId)
+      })).filter(o => o.alert);
+
+      const totalTrades = outcomesWithAlerts.length;
+      const wins = outcomesWithAlerts.filter(o => 
+        ['tp1_hit', 'tp2_hit', 'tp3_hit'].includes(o.outcome) || 
+        (o.profitLossPercent && o.profitLossPercent > 0)
+      ).length;
+      const losses = outcomesWithAlerts.filter(o => 
+        o.outcome === 'sl_hit' || 
+        (o.profitLossPercent && o.profitLossPercent < 0)
+      ).length;
+      
+      const winRate = totalTrades > 0 ? (wins / totalTrades) * 100 : 0;
+      const avgPnL = outcomesWithAlerts.length > 0 
+        ? outcomesWithAlerts.reduce((sum, o) => sum + (o.profitLossPercent || 0), 0) / outcomesWithAlerts.length
+        : 0;
+
+      const openaiTrades = outcomesWithAlerts.filter(o => o.alert?.originatingAI === 'openai');
+      const grokTrades = outcomesWithAlerts.filter(o => o.alert?.originatingAI === 'grok');
+      
+      const openaiWins = openaiTrades.filter(o => 
+        ['tp1_hit', 'tp2_hit', 'tp3_hit'].includes(o.outcome) || (o.profitLossPercent && o.profitLossPercent > 0)
+      ).length;
+      const grokWins = grokTrades.filter(o => 
+        ['tp1_hit', 'tp2_hit', 'tp3_hit'].includes(o.outcome) || (o.profitLossPercent && o.profitLossPercent > 0)
+      ).length;
+
+      const aiPerformance = [
+        { 
+          ai: 'OpenAI', 
+          trades: openaiTrades.length, 
+          wins: openaiWins, 
+          winRate: openaiTrades.length > 0 ? (openaiWins / openaiTrades.length) * 100 : 0,
+          avgPnL: openaiTrades.length > 0 
+            ? openaiTrades.reduce((sum, o) => sum + (o.profitLossPercent || 0), 0) / openaiTrades.length 
+            : 0
+        },
+        { 
+          ai: 'Grok', 
+          trades: grokTrades.length, 
+          wins: grokWins, 
+          winRate: grokTrades.length > 0 ? (grokWins / grokTrades.length) * 100 : 0,
+          avgPnL: grokTrades.length > 0 
+            ? grokTrades.reduce((sum, o) => sum + (o.profitLossPercent || 0), 0) / grokTrades.length 
+            : 0
+        }
+      ];
+
+      const indicatorStats: Record<string, { trades: number; wins: number; avgPnL: number }> = {};
+      outcomesWithAlerts.forEach(o => {
+        const indicators = o.alert?.indicatorsUsed || [];
+        const isWin = ['tp1_hit', 'tp2_hit', 'tp3_hit'].includes(o.outcome) || (o.profitLossPercent && o.profitLossPercent > 0);
+        indicators.forEach(ind => {
+          if (!indicatorStats[ind]) {
+            indicatorStats[ind] = { trades: 0, wins: 0, avgPnL: 0 };
+          }
+          indicatorStats[ind].trades++;
+          if (isWin) indicatorStats[ind].wins++;
+          indicatorStats[ind].avgPnL += o.profitLossPercent || 0;
+        });
+      });
+
+      const indicatorPerformance = Object.entries(indicatorStats).map(([indicator, stats]) => ({
+        indicator,
+        trades: stats.trades,
+        wins: stats.wins,
+        winRate: stats.trades > 0 ? (stats.wins / stats.trades) * 100 : 0,
+        avgPnL: stats.trades > 0 ? stats.avgPnL / stats.trades : 0
+      })).sort((a, b) => b.winRate - a.winRate);
+
+      const outcomeDistribution = [
+        { outcome: 'TP1 Hit', count: outcomesWithAlerts.filter(o => o.outcome === 'tp1_hit').length },
+        { outcome: 'TP2 Hit', count: outcomesWithAlerts.filter(o => o.outcome === 'tp2_hit').length },
+        { outcome: 'TP3 Hit', count: outcomesWithAlerts.filter(o => o.outcome === 'tp3_hit').length },
+        { outcome: 'Stop Loss', count: outcomesWithAlerts.filter(o => o.outcome === 'sl_hit').length },
+        { outcome: 'Manual Exit', count: outcomesWithAlerts.filter(o => o.outcome === 'manual_exit').length },
+        { outcome: 'Expired', count: outcomesWithAlerts.filter(o => o.outcome === 'expired').length },
+      ].filter(d => d.count > 0);
+
+      res.json({
+        summary: {
+          totalTrades,
+          wins,
+          losses,
+          winRate: Math.round(winRate * 10) / 10,
+          avgPnL: Math.round(avgPnL * 100) / 100
+        },
+        aiPerformance,
+        indicatorPerformance,
+        outcomeDistribution
+      });
+    } catch (error) {
+      console.error("Error fetching analytics:", error);
+      res.status(500).json({ error: "Failed to fetch analytics" });
+    }
+  });
+
   return httpServer;
 }

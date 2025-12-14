@@ -18,7 +18,8 @@ import {
   History, 
   Settings,
   Activity,
-  TrendingUp
+  TrendingUp,
+  BarChart3
 } from "lucide-react";
 
 interface AppSidebarProps {
@@ -46,6 +47,11 @@ export function AppSidebar({ alertCount = 0, watchlistCount = 0 }: AppSidebarPro
       title: "History",
       url: "/history",
       icon: History,
+    },
+    {
+      title: "Analytics",
+      url: "/analytics",
+      icon: BarChart3,
     },
     {
       title: "Settings",
