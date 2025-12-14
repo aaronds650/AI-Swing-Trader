@@ -1,0 +1,104 @@
+Project Overview
+
+We are building a web app that functions as an AI-driven swing trading assistant.
+The app will:
+
+Scan the stock market for high-confidence technical analysis–based swing trade setups.
+
+Use two separate AI models — OpenAI (ChatGPT) and Grok — that operate independently and then peer-review each other’s findings.
+
+Notify the user with a complete trade idea including entry, stop loss, take-profit targets, and commentary from both AIs.
+
+This is technical-only trading (no fundamentals, no news).
+
+📌 Core Functional Requirements
+1. Technical Analysis Engine
+
+The AI should primarily rely on:
+
+Ichimoku Cloud (preferred)
+
+EMAs
+
+Other indicators are allowed if the AI believes they improve confidence.
+
+The AI should choose the best timeframe per setup, with general swing-trade preferences:
+
+Daily chart (default)
+
+Flexibility to use 4-hour or 1-hour if a strong setup forms.
+
+The AI must evaluate:
+
+Entry price (or range)
+
+Stop-loss placement
+
+Multiple take-profit levels (2:1, 3:1, scaling, etc.)
+
+Confidence rationale (why this trade is good)
+
+The goal is:
+User should be able to place trades with zero thinking — the system provides everything.
+
+2. Dual-AI Collaboration Workflow (OpenAI + Grok)
+
+This is a SUPER IMPORTANT part of the system.
+
+Workflow:
+
+AI #1 (either Grok or OpenAI) independently scans the market and identifies a potential trade setup.
+
+AI #1 prepares a full trade recommendation:
+
+Entry
+
+Stop-loss
+
+TP levels
+
+Technical rationale
+
+AI #1 passes its entire analysis to AI #2.
+
+AI #2 cannot reject the trade, but it must:
+
+Add commentary
+
+Agree/disagree
+
+Highlight risks or missing confirmations
+
+Add insight from different indicators or timeframe checks
+
+The system sends the user one unified alert containing:
+
+Which AI spotted the trade
+
+The full technical breakdown
+
+The second AI’s commentary
+
+Summary + confidence language
+
+Both AIs operate independently but collaborate on every alert.
+
+3. Market Scanning Logic
+
+The system should scan the market at set intervals, not continuously.
+
+Recommended scan times:
+
+1 hour after market open
+
+Midday
+
+Near market close
+
+The system must maintain an internal watchlist:
+
+If a setup is forming but not ready, add it to watchlist.
+
+Future scans must revisit watchlist items until the setup matures or fails.
+
+Avoid re-scanning the entire market unnecessarily.

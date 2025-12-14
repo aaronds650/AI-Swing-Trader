@@ -1,0 +1,137 @@
+1. AI Role Assignment
+
+Answer:
+Both AIs should scan independently, and whichever AI finds a valid setup becomes AI #1 for that trade. The other AI automatically becomes AI #2 (reviewer).
+
+Why this is the best design:
+
+You avoid biasing one model as “primary”
+
+You leverage both brains fully
+
+You naturally get diversity in setups
+
+You don’t miss opportunities just because one AI didn’t see it
+
+Important constraint (to avoid noise):
+
+If both AIs independently find the same ticker/setup in the same scan window, merge it into one alert, with:
+
+AI that found it first = AI #1
+
+Other AI = AI #2 reviewer
+
+This keeps alerts clean and intentional.
+
+2. AI #2 Disagreement Threshold
+
+Answer:
+Do not implement hard-coded disagreement rules.
+
+AI #2 should naturally decide whether it agrees or disagrees based on its own technical assessment.
+
+Guiding logic (not rigid rules):
+
+If AI #2 sees:
+
+Conflicting indicators
+
+Higher-timeframe resistance
+
+Weak risk/reward
+
+Trend misalignment
+→ That triggers a disagreement
+
+Key clarification:
+
+Disagreement does not mean “bad trade”
+
+It means “I see material technical conflicts worth calling out”
+
+Yes — your example is correct:
+
+If AI #1 is bullish but AI #2 sees meaningful conflicts, that triggers the detailed disagreement response.
+
+3. Peer Review Scope
+
+Answer:
+AI #2 should:
+
+Review the same timeframe used by AI #1 first
+
+Then optionally cross-check one adjacent timeframe if useful:
+
+Example:
+
+If AI #1 uses Daily → AI #2 may check 4H or Weekly
+
+If AI #1 uses 4H → AI #2 may check Daily
+
+Indicator scope:
+
+Yes, AI #2 may introduce additional indicators
+
+But only if they materially affect the conclusion
+
+This prevents:
+
+Redundant analysis
+
+Indicator overload
+
+“Analysis for the sake of analysis”
+
+4. Commentary Length Guidelines
+
+Agreement Commentary (Brief):
+
+1–3 sentences
+
+Purpose:
+
+Confirm alignment
+
+Add one reinforcing insight
+
+Example:
+
+“I agree with this setup. Ichimoku cloud support aligns with bullish EMA structure, and risk/reward is favorable near current levels.”
+
+Disagreement Commentary (Detailed):
+
+Short paragraph or structured bullets
+
+No hard max length, but:
+
+Must be actionable
+
+Must explain why clearly
+
+Must not ramble
+
+Suggested structure for disagreement:
+
+What I disagree with
+
+Which indicator / timeframe conflicts
+
+What would improve or invalidate the trade
+
+🧠 Summary (What Replit Should Lock In)
+
+Both AIs scan independently
+
+First AI to identify a setup = AI #1
+
+Other AI = AI #2 reviewer
+
+AI #2 always responds
+
+Agreement = brief confirmation
+
+Disagreement = detailed technical critique
+
+No trade is blocked
+
+User always receives the alert

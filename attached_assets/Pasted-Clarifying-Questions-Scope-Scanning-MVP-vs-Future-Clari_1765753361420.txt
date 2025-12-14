@@ -1,0 +1,107 @@
+Clarifying Questions (Scope, Scanning, MVP vs Future)
+Clarification Phase – Required Before Building (Part 2)
+
+Before beginning implementation, ask targeted clarification questions to ensure we are fully aligned on scope, scanning logic, and MVP boundaries.
+
+Please keep questions concise and practical. We do not need exhaustive questioning, but we do need clarity.
+
+1. Market Universe & What We Scan (Critical)
+
+Ask questions to clarify:
+
+What is the initial scan universe?
+
+US equities only?
+
+ETFs included or excluded?
+
+Should we limit by:
+
+Market cap (large-cap / mid-cap)?
+
+Liquidity (minimum average volume)?
+
+Should the system:
+
+Scan a predefined list of symbols (e.g., S&P 500, NASDAQ 100, or a custom list)?
+
+OR generate candidates dynamically using light screening filters?
+
+Goal:
+This system should not scan thousands of stocks. We want a focused, high-quality universe suitable for swing trading.
+
+2. Pre-Screening Before AI Analysis
+
+Clarify whether we should implement a pre-filter layer before AI analysis, such as:
+
+Minimum average daily volume
+
+Price above a certain threshold
+
+Trending vs ranging conditions
+
+Basic volatility filters
+
+Questions to answer:
+
+Should this pre-screen be:
+
+Very simple for MVP?
+
+Configurable later?
+
+Should AI ever bypass the screener if it finds a compelling setup?
+
+3. Scan Frequency & Watchlist Behavior
+
+Clarify:
+
+Preferred scan cadence (e.g., 2–3 times per trading day)
+
+Market hours only?
+
+How long a symbol remains on the internal watchlist if a setup is forming
+
+When a watchlist item should be dropped
+
+4. Trade Alert Thresholds
+
+Clarify:
+
+What constitutes a full alert vs a watchlist-only update
+
+Whether we want:
+
+A soft limit on alerts per day
+
+Suppression rules to avoid alert fatigue
+
+5. MVP vs Future Features (Very Important)
+
+Explicitly ask:
+
+Which features are required for MVP?
+
+Which features should be intentionally deferred to later versions?
+
+Examples to consider:
+
+Performance dashboards
+
+Confidence scoring
+
+Expanding scan universe
+
+Adaptive learning logic
+
+Final Instruction
+
+After asking these questions:
+
+Summarize the assumed answers and constraints
+
+Wait for user confirmation
+
+Do not begin building until confirmation is received
+
+End of Prompt

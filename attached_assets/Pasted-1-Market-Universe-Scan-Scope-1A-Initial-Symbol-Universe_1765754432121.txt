@@ -1,0 +1,141 @@
+1. Market Universe & Scan Scope
+1A. Initial Symbol Universe
+
+The system will scan individual stocks, not indices.
+
+Initial scan universe is a merged, de-duplicated list of S&P 500 and NASDAQ 100 constituent companies.
+
+This provides high liquidity, strong technical behavior, and sufficient momentum without unnecessary noise.
+
+The system should not scan the full US equity market.
+
+1B. Asset Types
+
+US stocks only for MVP.
+
+ETFs are explicitly excluded for now and may be added in a future phase.
+
+1C. Liquidity / Size / Price Filters
+
+Because the universe is limited to S&P 500 + NASDAQ 100, explicit filtering is minimal.
+
+Liquidity and pricing constraints are effectively handled by universe selection.
+
+Any additional checks should act only as safety nets, not active screeners.
+
+2. Pre-Screening Layer
+
+The system will use a very light pre-screen before deep AI analysis.
+
+The goal of the pre-screen is to eliminate obviously non-viable candidates, not to enforce rigid technical rules.
+
+No strict requirements such as “must be above X EMA” should be enforced at this layer.
+
+AI Override
+
+The AI may override the pre-screen if it identifies an exceptional setup.
+
+Overrides should be rare and must include a brief explanation of why the setup is still compelling.
+
+3. Scan Frequency & Watchlist Management
+3A. Scan Timing
+
+Scans occur during regular market hours only (9:30 AM–4:00 PM ET).
+
+Full-universe scans:
+
+10:30 AM ET
+
+1:00 PM ET
+
+3:30 PM ET
+
+No after-hours scanning for MVP.
+
+3B. Watchlist Behavior
+
+The system maintains an internal watchlist for forming setups.
+
+Watchlist items are re-evaluated during every full-universe scan.
+
+In addition, the system performs watchlist-only scans every 60 minutes during market hours.
+
+Watchlist items expire after approximately one trading day (3 full scans) unless:
+
+The setup triggers
+
+The setup invalidates
+
+The AI determines it remains close to triggering and explains why
+
+This prevents rescanning the entire universe unnecessarily while allowing closer monitoring of promising setups.
+
+4. Alert Management & Thresholds
+4A. Alert Volume
+
+The system should prioritize high-confidence setups.
+
+A soft cap of approximately 5 alerts per trading day is preferred.
+
+If more valid setups exist, only the strongest should alert.
+
+4B. Alert States
+
+Two states only:
+
+Watchlist-only (forming, not trade-ready)
+
+Full alert (entry, stop, and targets clearly defined)
+
+Only full alerts trigger notifications.
+
+4C. Duplicate Prevention
+
+The system should suppress repeat alerts for the same ticker and setup.
+
+Re-alert only if:
+
+Entry price changes materially
+
+Stop or targets change
+
+The setup meaningfully strengthens
+
+5. MVP vs Future Features (Scope Boundary)
+MVP Includes
+
+Dual-AI independent scanning and peer review
+
+Scheduled scans (full universe + watchlist-only)
+
+Watchlist system for forming setups
+
+High-quality trade alerts with:
+
+Entry
+
+Stop loss
+
+Take-profit levels
+
+AI #1 rationale
+
+AI #2 commentary
+
+Alert prioritization and duplicate suppression
+
+MVP Explicitly Excludes (Phase 2+)
+
+Performance dashboards / AI accuracy tracking
+
+Confidence scoring systems
+
+Trade journaling or feedback-based learning
+
+Weekly summaries
+
+Expanded scan universes
+
+Multiple notification channels (Telegram, Slack, etc.)
+
+Push notifications can be added later in a separate prompt
