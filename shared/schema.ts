@@ -28,6 +28,8 @@ export const tradeAlerts = pgTable("trade_alerts", {
   priority: integer("priority").notNull(), // 1-5, lower is higher priority
   createdAt: timestamp("created_at").defaultNow().notNull(),
   status: text("status").notNull().default("active"), // 'active', 'expired', 'triggered'
+  setupArchetypes: text("setup_archetypes").array(), // AI-only metadata for learning: 'trend_pullback', 'break_and_retest', etc.
+  archetypeRationale: text("archetype_rationale"), // AI explanation of why archetype applies
 });
 
 export const insertTradeAlertSchema = createInsertSchema(tradeAlerts).omit({

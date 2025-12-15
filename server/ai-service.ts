@@ -38,6 +38,8 @@ interface AIAnalysisResult {
   isFormingSetup?: boolean;
   proximityToTrigger?: 'close' | 'moderate' | 'far';
   reason?: string;
+  setupArchetypes?: string[];
+  archetypeRationale?: string;
 }
 
 interface AIReviewResult {
@@ -345,6 +347,8 @@ export async function scanTickerWithDualAI(
     confidence: calculatedConfidence,
     priority: calculatedConfidence === 'high' ? 1 : calculatedConfidence === 'medium' ? 2 : 3,
     status: 'active',
+    setupArchetypes: primaryResult.setupArchetypes || ['trend_pullback'],
+    archetypeRationale: primaryResult.archetypeRationale || 'Default archetype classification',
   };
 
   return { alert, originatingAI };

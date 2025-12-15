@@ -433,6 +433,18 @@ ${data.ichimoku ? `
 NOTE: Ichimoku is for secondary confirmation only. It must NOT override regime detection, EMA structure, or volatility logic.
 ` : 'Ichimoku data not available'}
 
+=== SETUP ARCHETYPE CLASSIFICATION (REQUIRED) ===
+Every setup MUST be classified into one or more archetypes for learning and performance analysis.
+
+Available archetypes:
+- trend_pullback: EMA-based pullback in established trend
+- break_and_retest: Breakout followed by retest of broken level
+- volatility_expansion: Expansion after compression/squeeze
+- failed_breakout: Failed breakout becoming reversal opportunity
+- failed_breakdown: Failed breakdown becoming reversal opportunity
+- range_breakout: Breakout from established trading range
+- momentum_continuation: Strong momentum continuation pattern
+
 === RESPONSE FORMAT ===
 
 If you identify a valid swing trading setup, respond with JSON:
@@ -453,6 +465,8 @@ If you identify a valid swing trading setup, respond with JSON:
   "indicators": ["specific indicators/signals that drove the decision"],
   "risks": ["potential risks"],
   "invalidationLevel": number (price level where setup is invalidated),
+  "setupArchetypes": ["at least one archetype from the list above"],
+  "archetypeRationale": "Brief explanation of why these archetypes apply to this setup",
   "isFormingSetup": boolean,
   "proximityToTrigger": "close", "moderate", or "far" (if forming)
 }
