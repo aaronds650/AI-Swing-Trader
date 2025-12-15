@@ -31,8 +31,10 @@ interface AIAnalysisResult {
   takeProfit3?: number;
   riskRewardRatio?: number;
   rationale?: string;
+  primaryLayers?: string[];
   indicators?: string[];
   risks?: string[];
+  invalidationLevel?: number;
   isFormingSetup?: boolean;
   proximityToTrigger?: 'close' | 'moderate' | 'far';
   reason?: string;
@@ -44,14 +46,16 @@ interface AIReviewResult {
 }
 
 /**
- * Calculate confidence tier based on indicator confluence and peer review alignment
- * @param indicators - Array of indicators used in the setup
+ * Calculate confidence tier based on the 5-layer AI-optimized framework
+ * @param primaryLayers - Primary analysis layers used (Regime, EMA Structure, Volatility, etc.)
+ * @param indicators - Array of indicators/signals used
  * @param peerReviewAgrees - Whether the peer AI agrees with the setup
  * @param riskRewardRatio - The risk/reward ratio of the trade
  * @param aiConfidence - The AI's own confidence assessment
  * @returns 'high' | 'medium' | 'low'
  */
 function calculateConfidenceTier(
+  primaryLayers: string[],
   indicators: string[],
   peerReviewAgrees: boolean,
   riskRewardRatio: number,
@@ -59,31 +63,33 @@ function calculateConfidenceTier(
 ): 'high' | 'medium' | 'low' {
   let score = 0;
 
-  // Indicator confluence scoring (max 4 points)
-  // More indicators = stronger confluence
-  const indicatorCount = indicators.length;
-  if (indicatorCount >= 4) {
+  // Layer coverage scoring (max 4 points)
+  // Multiple layers = stronger confluence
+  const layerCount = primaryLayers.length;
+  if (layerCount >= 3) {
     score += 4;
-  } else if (indicatorCount >= 3) {
+  } else if (layerCount >= 2) {
     score += 3;
-  } else if (indicatorCount >= 2) {
-    score += 2;
   } else {
-    score += 1;
+    score += 2;
   }
 
-  // Key indicator bonus (max 2 points)
-  // Ichimoku Cloud and EMA confluence are particularly valuable
-  const hasIchimoku = indicators.some(i => i.toLowerCase().includes('ichimoku'));
-  const hasEMA = indicators.some(i => i.toLowerCase().includes('ema'));
-  if (hasIchimoku && hasEMA) {
+  // Key layer bonus (max 3 points)
+  // Regime Detection and EMA Structure are the most important
+  const hasRegime = primaryLayers.some(l => l.toLowerCase().includes('regime'));
+  const hasEMAStructure = primaryLayers.some(l => l.toLowerCase().includes('ema') || l.toLowerCase().includes('structure'));
+  const hasVolatility = primaryLayers.some(l => l.toLowerCase().includes('volatility'));
+  
+  if (hasRegime && hasEMAStructure) {
+    score += 3;
+  } else if (hasRegime || hasEMAStructure) {
     score += 2;
-  } else if (hasIchimoku || hasEMA) {
+  }
+  if (hasVolatility) {
     score += 1;
   }
 
   // Peer review alignment (max 3 points)
-  // This is critical - if the other AI agrees, confidence increases significantly
   if (peerReviewAgrees) {
     score += 3;
   }
@@ -101,13 +107,13 @@ function calculateConfidenceTier(
   }
 
   // Determine tier based on total score
-  // Max possible score: 12
-  // High: 9-12 points
-  // Medium: 5-8 points
-  // Low: 0-4 points
-  if (score >= 9) {
+  // Max possible score: 14
+  // High: 10-14 points (REQUIRES Regime layer)
+  // Medium: 6-9 points
+  // Low: 0-5 points
+  if (score >= 10 && hasRegime) {
     return 'high';
-  } else if (score >= 5) {
+  } else if (score >= 6) {
     return 'medium';
   } else {
     return 'low';
@@ -120,19 +126,31 @@ interface DualAIResult {
   originatingAI: 'openai' | 'grok';
 }
 
+const AI_SYSTEM_PROMPT = `You are an expert swing trader using an AI-optimized 5-layer technical analysis framework.
+
+CRITICAL: Indicators are tools, not rules. You must dynamically choose which frameworks to rely on based on market conditions.
+
+The 5 Layers (in order of importance):
+1. REGIME DETECTION (Mandatory Gatekeeper) - ADX, ATR behavior, determines if ANY trade should exist
+2. STRUCTURE & TREND (Primary Decision) - EMA alignment/slope, price structure (HH/HL or LH/LL), key S/R
+3. VOLATILITY & EXPANSION (Edge Creation) - ATR expansion, Bollinger/Keltner squeeze, range compression
+4. ENTRY TIMING & RISK (Execution) - Fibonacci levels, ATR-based stops
+5. VOLUME & INSTITUTIONAL (Confirmation) - Relative volume, VWAP, divergences
+
+Ichimoku is OPTIONAL contextual confirmation only - never the primary driver.
+
+Always explain which layers drove your decision and why. Respond only with valid JSON.`;
+
 async function analyzeWithOpenAI(prompt: string): Promise<AIAnalysisResult> {
   try {
     const response = await openai.chat.completions.create({
-      model: "gpt-5",
+      model: "gpt-4o",
       messages: [
-        {
-          role: "system",
-          content: "You are an expert swing trader specializing in technical analysis. Focus on Ichimoku Cloud and EMA indicators. Respond only with valid JSON."
-        },
+        { role: "system", content: AI_SYSTEM_PROMPT },
         { role: "user", content: prompt }
       ],
       temperature: 0.7,
-      max_tokens: 1000,
+      max_tokens: 1500,
     });
 
     const content = response.choices[0]?.message?.content || '{"hasSetup": false}';
@@ -149,14 +167,11 @@ async function analyzeWithGrok(prompt: string): Promise<AIAnalysisResult> {
     const response = await grok.chat.completions.create({
       model: "x-ai/grok-3",
       messages: [
-        {
-          role: "system",
-          content: "You are an expert swing trader specializing in technical analysis. Focus on Ichimoku Cloud and EMA indicators. Respond only with valid JSON."
-        },
+        { role: "system", content: AI_SYSTEM_PROMPT },
         { role: "user", content: prompt }
       ],
       temperature: 0.7,
-      max_tokens: 1000,
+      max_tokens: 1500,
     });
 
     const content = response.choices[0]?.message?.content || '{"hasSetup": false}';
@@ -171,7 +186,7 @@ async function analyzeWithGrok(prompt: string): Promise<AIAnalysisResult> {
 async function getReviewFromOpenAI(prompt: string): Promise<AIReviewResult> {
   try {
     const response = await openai.chat.completions.create({
-      model: "gpt-5",
+      model: "gpt-4o",
       messages: [
         {
           role: "system",
@@ -267,7 +282,7 @@ export async function scanTickerWithDualAI(
       potentialEntry: primaryResult.entryPrice || technicalData.currentPrice,
       setupDescription: primaryResult.rationale || `Forming ${primaryResult.direction} setup`,
       originatingAI,
-      indicatorsForming: primaryResult.indicators || ['Ichimoku Cloud'],
+      indicatorsForming: primaryResult.indicators || primaryResult.primaryLayers || ['EMA Structure'],
       scansRemaining: 3,
       status: 'forming',
       proximityToTrigger: primaryResult.proximityToTrigger || 'moderate',
@@ -286,6 +301,8 @@ export async function scanTickerWithDualAI(
       takeProfit1: primaryResult.takeProfit1 || technicalData.currentPrice * 1.05,
       rationale: primaryResult.rationale || 'Technical setup identified',
       indicators: primaryResult.indicators || [],
+      primaryLayers: primaryResult.primaryLayers,
+      invalidationLevel: primaryResult.invalidationLevel,
     },
     technicalData
   );
@@ -294,10 +311,12 @@ export async function scanTickerWithDualAI(
     ? await getReviewFromOpenAI(reviewPrompt)
     : await getReviewFromGrok(reviewPrompt);
 
-  // Calculate confidence tier based on indicator confluence and peer review alignment
-  const indicators = primaryResult.indicators || ['Ichimoku Cloud', 'EMA'];
+  // Calculate confidence tier based on the 5-layer framework
+  const primaryLayers = primaryResult.primaryLayers || ['EMA Structure'];
+  const indicators = primaryResult.indicators || ['EMA Alignment'];
   const riskReward = primaryResult.riskRewardRatio || 2.0;
   const calculatedConfidence = calculateConfidenceTier(
+    primaryLayers,
     indicators,
     review.agrees,
     riskReward,

@@ -1,0 +1,122 @@
+IMPORTANT ARCHITECTURAL OVERRIDE — TECHNICAL ANALYSIS
+
+This prompt completely replaces all prior technical analysis assumptions, indicator hierarchies, and decision logic.
+
+The system must be optimized for AI reasoning (mathematical structure, regime detection, and learning readiness), not human visual intuition.
+
+Do NOT treat Ichimoku (or any single indicator) as the primary decision engine.
+
+==============================
+AI-OPTIMIZED TECHNICAL ANALYSIS FRAMEWORK
+==============================
+
+CORE PRINCIPLE
+Indicators are tools, not rules. The AI must dynamically choose which technical frameworks to rely on based on market conditions and explain why.
+
+No single indicator is mandatory.
+The AI must explain which framework(s) were most important for each trade.
+
+------------------------------
+LAYER 1: MARKET REGIME DETECTION (MANDATORY GATEKEEPER)
+------------------------------
+Purpose: Determine whether a swing trade should exist at all.
+
+If regime conditions are unfavorable, NO trade may be proposed regardless of other indicators.
+
+Primary regime tools:
+- ADX (trend strength, not direction)
+- ATR behavior (expansion vs contraction, ATR percentile)
+- EMA slope and separation
+- Range behavior (compression, expansion, failed breakouts)
+
+AI must explicitly classify the regime, e.g.:
+- Trending
+- Ranging
+- Transitional
+- Volatility compression
+- Volatility expansion
+
+------------------------------
+LAYER 2: STRUCTURE & TREND (PRIMARY DECISION LAYER)
+------------------------------
+Purpose: Define directional bias and structural validity.
+
+Preferred tools:
+- EMA structure (e.g., 20 / 50 / 100 / 200)
+  - Alignment
+  - Slope
+  - Pullback depth
+- Price structure
+  - Higher highs / higher lows
+  - Lower highs / lower lows
+  - Break-and-retest logic
+- Key support & resistance
+  - Prior swing highs/lows
+  - Multi-touch levels
+  - Structural invalidation points
+
+This layer determines IF the trade exists.
+
+------------------------------
+LAYER 3: VOLATILITY & EXPANSION (EDGE CREATION)
+------------------------------
+Purpose: Identify asymmetric reward opportunities.
+
+Tools:
+- ATR expansion following contraction
+- Bollinger Band width
+- Keltner Channel squeeze
+- Range compression → expansion patterns
+
+Swing trades should favor volatility expansion environments.
+
+------------------------------
+LAYER 4: ENTRY TIMING & RISK CONSTRUCTION (EXECUTION)
+------------------------------
+Purpose: Optimize entry, stop placement, and trade structure.
+
+Tools:
+- Fibonacci retracements and extensions
+- Candlestick context (only at key levels)
+- ATR-based stop validation
+
+Candlestick patterns must NEVER define bias on their own.
+
+------------------------------
+LAYER 5: VOLUME & INSTITUTIONAL CONTEXT (CONFIRMATION / WARNING)
+------------------------------
+Purpose: Validate or warn against price movement.
+
+Tools:
+- Relative volume
+- Volume vs price divergence
+- VWAP
+- OBV / Accumulation-Distribution (optional)
+
+This layer adjusts conviction; it never forces trades.
+
+------------------------------
+OPTIONAL CONTEXTUAL FRAMEWORKS
+------------------------------
+Ichimoku Cloud is supported ONLY as an optional contextual framework:
+- Secondary confirmation
+- Multi-timeframe cross-check
+- Structural context
+
+Ichimoku must NOT override:
+- Regime detection
+- EMA structure
+- Volatility logic
+
+------------------------------
+EXPLAINABILITY REQUIREMENT
+------------------------------
+Every alert must explain:
+- Which layers were most important
+- Why those frameworks were selected
+- Explicit invalidation logic
+
+Example:
+"This setup is driven primarily by EMA structure and volatility expansion after compression. Ichimoku is neutral and not relied upon. Invalidation occurs below prior structure low."
+
+This framework must be treated as authoritative and replace all prior technical analysis logic.

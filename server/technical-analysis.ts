@@ -1,25 +1,70 @@
 export interface TechnicalData {
   ticker: string;
   currentPrice: number;
-  ema9: number;
-  ema21: number;
+  
+  // Layer 1: Market Regime Detection
+  regime: {
+    adx: number;
+    adxTrend: 'strong' | 'moderate' | 'weak';
+    atr: number;
+    atrPercentile: number; // 0-100, where current ATR sits vs historical
+    atrExpanding: boolean;
+    classification: 'trending' | 'ranging' | 'transitional' | 'volatility_compression' | 'volatility_expansion';
+  };
+  
+  // Layer 2: Structure & Trend
+  ema20: number;
   ema50: number;
+  ema100: number;
   ema200: number;
-  ichimoku: {
+  emaAlignment: 'bullish' | 'bearish' | 'mixed';
+  emaSlope: 'rising' | 'falling' | 'flat';
+  priceStructure: {
+    higherHighs: boolean;
+    higherLows: boolean;
+    lowerHighs: boolean;
+    lowerLows: boolean;
+    recentSwingHigh: number;
+    recentSwingLow: number;
+  };
+  keyLevels: {
+    resistance: number[];
+    support: number[];
+  };
+  
+  // Layer 3: Volatility & Expansion
+  bollingerBandWidth: number;
+  keltnerSqueeze: boolean;
+  rangeCompression: boolean;
+  
+  // Layer 4: Entry Timing (Fibonacci, candlestick context)
+  fibLevels: {
+    fib382: number;
+    fib500: number;
+    fib618: number;
+  };
+  
+  // Layer 5: Volume & Institutional Context
+  volume: number;
+  avgVolume: number;
+  relativeVolume: number;
+  vwap: number;
+  volumePriceDivergence: boolean;
+  
+  // Optional: Ichimoku (contextual only)
+  ichimoku?: {
     tenkanSen: number;
     kijunSen: number;
     senkouSpanA: number;
     senkouSpanB: number;
-    chikouSpan: number;
     cloudTop: number;
     cloudBottom: number;
     priceAboveCloud: boolean;
     priceBelowCloud: boolean;
     priceInCloud: boolean;
   };
-  volume: number;
-  avgVolume: number;
-  atr: number;
+  
+  // Legacy fields for backward compatibility
   rsi: number;
   trend: 'bullish' | 'bearish' | 'neutral';
 }
@@ -36,9 +81,11 @@ export interface SetupSignal {
   takeProfit3: number;
   riskRewardRatio: number;
   indicators: string[];
+  primaryLayers: string[];
   description: string;
   isFormingSetup: boolean;
   proximityToTrigger?: 'close' | 'moderate' | 'far';
+  invalidationLevel: number;
 }
 
 const SP500_NASDAQ_TICKERS = [
@@ -82,46 +129,140 @@ export function generateMockTechnicalData(ticker: string): TechnicalData {
   }
 
   const currentPrice = basePrice;
-  const ema9 = currentPrice * (1 - 0.01 * emaMultiplier);
-  const ema21 = currentPrice * (1 - 0.02 * emaMultiplier);
-  const ema50 = currentPrice * (1 - 0.04 * emaMultiplier);
-  const ema200 = currentPrice * (1 - 0.08 * emaMultiplier);
+  
+  // Layer 1: Market Regime Detection
+  const adx = 15 + Math.random() * 45; // 15-60 range
+  const adxTrend: 'strong' | 'moderate' | 'weak' = adx > 40 ? 'strong' : adx > 25 ? 'moderate' : 'weak';
+  const atr = currentPrice * (0.01 + Math.random() * 0.03);
+  const atrPercentile = Math.floor(Math.random() * 100);
+  const atrExpanding = atrPercentile > 60;
+  
+  let regimeClassification: 'trending' | 'ranging' | 'transitional' | 'volatility_compression' | 'volatility_expansion';
+  if (adx > 35 && atrExpanding) {
+    regimeClassification = 'volatility_expansion';
+  } else if (adx > 30) {
+    regimeClassification = 'trending';
+  } else if (atrPercentile < 25) {
+    regimeClassification = 'volatility_compression';
+  } else if (adx < 20) {
+    regimeClassification = 'ranging';
+  } else {
+    regimeClassification = 'transitional';
+  }
 
+  // Layer 2: Structure & Trend
+  const ema20 = currentPrice * (1 - 0.01 * emaMultiplier);
+  const ema50 = currentPrice * (1 - 0.025 * emaMultiplier);
+  const ema100 = currentPrice * (1 - 0.05 * emaMultiplier);
+  const ema200 = currentPrice * (1 - 0.08 * emaMultiplier);
+  
+  const emaAlignment: 'bullish' | 'bearish' | 'mixed' = 
+    ema20 > ema50 && ema50 > ema100 ? 'bullish' :
+    ema20 < ema50 && ema50 < ema100 ? 'bearish' : 'mixed';
+  
+  const emaSlope: 'rising' | 'falling' | 'flat' =
+    trendDir === 'bullish' ? 'rising' : trendDir === 'bearish' ? 'falling' : 'flat';
+  
+  const recentSwingHigh = currentPrice * (1 + 0.03 + Math.random() * 0.05);
+  const recentSwingLow = currentPrice * (1 - 0.03 - Math.random() * 0.05);
+  
+  // Layer 3: Volatility
+  const bollingerBandWidth = 0.02 + Math.random() * 0.08;
+  const keltnerSqueeze = bollingerBandWidth < 0.04;
+  const rangeCompression = atrPercentile < 30;
+  
+  // Layer 4: Fibonacci levels
+  const range = recentSwingHigh - recentSwingLow;
+  const fib382 = recentSwingLow + range * 0.382;
+  const fib500 = recentSwingLow + range * 0.5;
+  const fib618 = recentSwingLow + range * 0.618;
+  
+  // Layer 5: Volume
+  const avgVolume = Math.floor(2000000 + Math.random() * 5000000);
+  const volume = Math.floor(avgVolume * (0.5 + Math.random() * 1.5));
+  const relativeVolume = volume / avgVolume;
+  const vwap = currentPrice * (0.98 + Math.random() * 0.04);
+  const volumePriceDivergence = Math.random() > 0.7;
+
+  // Optional Ichimoku (for contextual reference only)
   const cloudTop = currentPrice * (1 + 0.03 * emaMultiplier);
   const cloudBottom = currentPrice * (1 + 0.01 * emaMultiplier);
   
-  const priceAboveCloud = currentPrice > cloudTop;
-  const priceBelowCloud = currentPrice < cloudBottom;
-  const priceInCloud = !priceAboveCloud && !priceBelowCloud;
-
   return {
     ticker,
     currentPrice,
-    ema9,
-    ema21,
+    
+    regime: {
+      adx,
+      adxTrend,
+      atr,
+      atrPercentile,
+      atrExpanding,
+      classification: regimeClassification,
+    },
+    
+    ema20,
     ema50,
+    ema100,
     ema200,
+    emaAlignment,
+    emaSlope,
+    
+    priceStructure: {
+      higherHighs: trendDir === 'bullish',
+      higherLows: trendDir === 'bullish',
+      lowerHighs: trendDir === 'bearish',
+      lowerLows: trendDir === 'bearish',
+      recentSwingHigh,
+      recentSwingLow,
+    },
+    
+    keyLevels: {
+      resistance: [recentSwingHigh, recentSwingHigh * 1.02, recentSwingHigh * 1.05],
+      support: [recentSwingLow, recentSwingLow * 0.98, recentSwingLow * 0.95],
+    },
+    
+    bollingerBandWidth,
+    keltnerSqueeze,
+    rangeCompression,
+    
+    fibLevels: {
+      fib382,
+      fib500,
+      fib618,
+    },
+    
+    volume,
+    avgVolume,
+    relativeVolume,
+    vwap,
+    volumePriceDivergence,
+    
     ichimoku: {
       tenkanSen: currentPrice * (1 - 0.005 * emaMultiplier),
       kijunSen: currentPrice * (1 - 0.015 * emaMultiplier),
       senkouSpanA: (cloudTop + cloudBottom) / 2,
       senkouSpanB: cloudBottom,
-      chikouSpan: currentPrice * 0.98,
       cloudTop,
       cloudBottom,
-      priceAboveCloud,
-      priceBelowCloud,
-      priceInCloud,
+      priceAboveCloud: currentPrice > cloudTop,
+      priceBelowCloud: currentPrice < cloudBottom,
+      priceInCloud: currentPrice >= cloudBottom && currentPrice <= cloudTop,
     },
-    volume: Math.floor(1000000 + Math.random() * 10000000),
-    avgVolume: Math.floor(2000000 + Math.random() * 5000000),
-    atr: currentPrice * 0.02,
+    
     rsi: 30 + Math.random() * 40,
     trend: trendDir,
   };
 }
 
 export function analyzeForSetup(data: TechnicalData, timeframe: string): SetupSignal | null {
+  // LAYER 1: REGIME GATEKEEPER - Mandatory check
+  // If regime is unfavorable, NO trade may be proposed
+  const favorableRegimes = ['trending', 'volatility_expansion'];
+  if (!favorableRegimes.includes(data.regime.classification)) {
+    return null; // Regime blocks trade
+  }
+  
   const hasSetup = Math.random() > 0.85;
   
   if (!hasSetup) return null;
@@ -138,13 +279,13 @@ export function analyzeForSetup(data: TechnicalData, timeframe: string): SetupSi
   let takeProfit3: number;
 
   if (isLong) {
-    stopLoss = entryPrice - (data.atr * atrMultiplier);
+    stopLoss = entryPrice - (data.regime.atr * atrMultiplier);
     const risk = entryPrice - stopLoss;
     takeProfit1 = entryPrice + (risk * 1.5);
     takeProfit2 = entryPrice + (risk * 2.5);
     takeProfit3 = entryPrice + (risk * 4);
   } else {
-    stopLoss = entryPrice + (data.atr * atrMultiplier);
+    stopLoss = entryPrice + (data.regime.atr * atrMultiplier);
     const risk = stopLoss - entryPrice;
     takeProfit1 = entryPrice - (risk * 1.5);
     takeProfit2 = entryPrice - (risk * 2.5);
@@ -156,17 +297,44 @@ export function analyzeForSetup(data: TechnicalData, timeframe: string): SetupSi
   const riskRewardRatio = reward / risk;
 
   const indicators: string[] = [];
-  if (data.ichimoku.priceAboveCloud && isLong) indicators.push('Ichimoku Cloud Bullish');
-  if (data.ichimoku.priceBelowCloud && !isLong) indicators.push('Ichimoku Cloud Bearish');
-  if (data.ema9 > data.ema21 && isLong) indicators.push('EMA 9/21 Bullish Cross');
-  if (data.ema9 < data.ema21 && !isLong) indicators.push('EMA 9/21 Bearish Cross');
-  if (data.currentPrice > data.ema50) indicators.push('Above EMA 50');
-  if (data.currentPrice < data.ema50) indicators.push('Below EMA 50');
-  if (data.rsi < 35) indicators.push('RSI Oversold');
-  if (data.rsi > 65) indicators.push('RSI Overbought');
+  const primaryLayers: string[] = [];
+  
+  // Layer 1: Regime
+  if (data.regime.classification === 'trending' || data.regime.classification === 'volatility_expansion') {
+    primaryLayers.push('Regime Detection');
+    indicators.push(`Regime: ${data.regime.classification}`);
+    indicators.push(`ADX: ${data.regime.adx.toFixed(1)} (${data.regime.adxTrend})`);
+  }
+  
+  // Layer 2: Structure
+  if (data.emaAlignment === 'bullish' && isLong) {
+    primaryLayers.push('EMA Structure');
+    indicators.push('Bullish EMA Alignment (20>50>100)');
+  } else if (data.emaAlignment === 'bearish' && !isLong) {
+    primaryLayers.push('EMA Structure');
+    indicators.push('Bearish EMA Alignment (20<50<100)');
+  }
+  
+  if (data.priceStructure.higherHighs && data.priceStructure.higherLows && isLong) {
+    indicators.push('Higher Highs/Higher Lows Structure');
+  } else if (data.priceStructure.lowerHighs && data.priceStructure.lowerLows && !isLong) {
+    indicators.push('Lower Highs/Lower Lows Structure');
+  }
+  
+  // Layer 3: Volatility
+  if (data.rangeCompression || data.keltnerSqueeze) {
+    primaryLayers.push('Volatility Expansion');
+    indicators.push(data.keltnerSqueeze ? 'Keltner Squeeze Active' : 'Range Compression');
+  }
+  
+  // Layer 5: Volume
+  if (data.relativeVolume > 1.2) {
+    indicators.push(`Above Average Volume (${data.relativeVolume.toFixed(1)}x)`);
+  }
 
   if (indicators.length === 0) {
-    indicators.push(isLong ? 'Ichimoku TK Cross Bullish' : 'Ichimoku TK Cross Bearish');
+    indicators.push(isLong ? 'Bullish Structure' : 'Bearish Structure');
+    primaryLayers.push('EMA Structure');
   }
 
   const isFormingSetup = Math.random() > 0.7;
@@ -184,30 +352,88 @@ export function analyzeForSetup(data: TechnicalData, timeframe: string): SetupSi
     takeProfit3: Math.round(takeProfit3 * 100) / 100,
     riskRewardRatio: Math.round(riskRewardRatio * 100) / 100,
     indicators,
-    description: `${data.ticker} showing ${direction} setup on ${timeframe} with ${indicators.join(', ')}`,
+    primaryLayers,
+    description: `${data.ticker} showing ${direction} setup on ${timeframe}. Primary analysis: ${primaryLayers.join(', ')}`,
     isFormingSetup,
     proximityToTrigger: isFormingSetup ? (Math.random() > 0.5 ? 'close' : 'moderate') : undefined,
+    invalidationLevel: isLong ? data.priceStructure.recentSwingLow : data.priceStructure.recentSwingHigh,
   };
 }
 
 export function generateSetupPrompt(data: TechnicalData, timeframe: string): string {
-  return `Analyze ${data.ticker} for swing trading setup on ${timeframe} timeframe.
+  return `You are analyzing ${data.ticker} for a swing trading setup on the ${timeframe} timeframe.
 
-Current Technical Data:
-- Price: $${data.currentPrice.toFixed(2)}
-- EMA 9: $${data.ema9.toFixed(2)}
-- EMA 21: $${data.ema21.toFixed(2)}
+=== AI-OPTIMIZED TECHNICAL ANALYSIS FRAMEWORK ===
+
+IMPORTANT: Indicators are tools, not rules. You must dynamically choose which frameworks to rely on based on market conditions and explain WHY.
+
+No single indicator is mandatory. You must explain which framework(s) were most important for each trade.
+
+=== LAYER 1: MARKET REGIME DETECTION (MANDATORY GATEKEEPER) ===
+If regime conditions are unfavorable, NO trade may be proposed.
+
+Current Regime Data:
+- ADX: ${data.regime.adx.toFixed(1)} (${data.regime.adxTrend} trend strength)
+- ATR: $${data.regime.atr.toFixed(2)} (${data.regime.atrPercentile}th percentile, ${data.regime.atrExpanding ? 'EXPANDING' : 'contracting'})
+- Current Regime Classification: ${data.regime.classification.toUpperCase()}
+
+You MUST classify the regime as one of: Trending, Ranging, Transitional, Volatility Compression, Volatility Expansion
+
+=== LAYER 2: STRUCTURE & TREND (PRIMARY DECISION LAYER) ===
+This layer determines IF the trade exists.
+
+EMA Structure:
+- EMA 20: $${data.ema20.toFixed(2)}
 - EMA 50: $${data.ema50.toFixed(2)}
+- EMA 100: $${data.ema100.toFixed(2)}
 - EMA 200: $${data.ema200.toFixed(2)}
-- Ichimoku Cloud: ${data.ichimoku.priceAboveCloud ? 'Price above cloud (bullish)' : data.ichimoku.priceBelowCloud ? 'Price below cloud (bearish)' : 'Price in cloud (neutral)'}
+- Alignment: ${data.emaAlignment.toUpperCase()}
+- Slope: ${data.emaSlope.toUpperCase()}
+
+Price Structure:
+- Current Price: $${data.currentPrice.toFixed(2)}
+- Higher Highs: ${data.priceStructure.higherHighs}
+- Higher Lows: ${data.priceStructure.higherLows}
+- Lower Highs: ${data.priceStructure.lowerHighs}
+- Lower Lows: ${data.priceStructure.lowerLows}
+- Recent Swing High: $${data.priceStructure.recentSwingHigh.toFixed(2)}
+- Recent Swing Low: $${data.priceStructure.recentSwingLow.toFixed(2)}
+
+Key Levels:
+- Resistance: ${data.keyLevels.resistance.map(r => '$' + r.toFixed(2)).join(', ')}
+- Support: ${data.keyLevels.support.map(s => '$' + s.toFixed(2)).join(', ')}
+
+=== LAYER 3: VOLATILITY & EXPANSION (EDGE CREATION) ===
+Swing trades should favor volatility expansion environments.
+
+- Bollinger Band Width: ${(data.bollingerBandWidth * 100).toFixed(1)}%
+- Keltner Squeeze: ${data.keltnerSqueeze ? 'ACTIVE' : 'Not Active'}
+- Range Compression: ${data.rangeCompression ? 'YES' : 'No'}
+
+=== LAYER 4: ENTRY TIMING & RISK CONSTRUCTION ===
+Fibonacci Levels (from recent swing):
+- 38.2%: $${data.fibLevels.fib382.toFixed(2)}
+- 50.0%: $${data.fibLevels.fib500.toFixed(2)}
+- 61.8%: $${data.fibLevels.fib618.toFixed(2)}
+
+ATR for Stop Placement: $${data.regime.atr.toFixed(2)}
+
+=== LAYER 5: VOLUME & INSTITUTIONAL CONTEXT ===
+- Current Volume: ${data.volume.toLocaleString()}
+- Average Volume: ${data.avgVolume.toLocaleString()}
+- Relative Volume: ${data.relativeVolume.toFixed(2)}x
+- VWAP: $${data.vwap.toFixed(2)}
+- Volume/Price Divergence: ${data.volumePriceDivergence ? 'WARNING' : 'None'}
+
+=== OPTIONAL CONTEXTUAL FRAMEWORK: ICHIMOKU ===
+${data.ichimoku ? `
+- Cloud Position: ${data.ichimoku.priceAboveCloud ? 'Price ABOVE cloud' : data.ichimoku.priceBelowCloud ? 'Price BELOW cloud' : 'Price IN cloud'}
 - Cloud Top: $${data.ichimoku.cloudTop.toFixed(2)}
 - Cloud Bottom: $${data.ichimoku.cloudBottom.toFixed(2)}
-- Tenkan-sen: $${data.ichimoku.tenkanSen.toFixed(2)}
-- Kijun-sen: $${data.ichimoku.kijunSen.toFixed(2)}
-- RSI: ${data.rsi.toFixed(1)}
-- ATR: $${data.atr.toFixed(2)}
-- Volume: ${data.volume.toLocaleString()} (Avg: ${data.avgVolume.toLocaleString()})
-- Overall Trend: ${data.trend}
+NOTE: Ichimoku is for secondary confirmation only. It must NOT override regime detection, EMA structure, or volatility logic.
+` : 'Ichimoku data not available'}
+
+=== RESPONSE FORMAT ===
 
 If you identify a valid swing trading setup, respond with JSON:
 {
@@ -222,17 +448,19 @@ If you identify a valid swing trading setup, respond with JSON:
   "takeProfit2": number,
   "takeProfit3": number (optional),
   "riskRewardRatio": number,
-  "rationale": "detailed explanation of the setup",
-  "indicators": ["list", "of", "indicators"],
-  "risks": ["potential", "risks"],
-  "isFormingSetup": boolean (true if setup is forming but not ready),
+  "rationale": "Explain which layers were most important and WHY those frameworks were selected. Include explicit invalidation logic.",
+  "primaryLayers": ["list of primary analysis layers used, e.g., 'Regime Detection', 'EMA Structure', 'Volatility Expansion'"],
+  "indicators": ["specific indicators/signals that drove the decision"],
+  "risks": ["potential risks"],
+  "invalidationLevel": number (price level where setup is invalidated),
+  "isFormingSetup": boolean,
   "proximityToTrigger": "close", "moderate", or "far" (if forming)
 }
 
-If no valid setup exists, respond with:
+If no valid setup exists (including if regime is unfavorable), respond with:
 {
   "hasSetup": false,
-  "reason": "brief explanation"
+  "reason": "Explain why, especially if regime detection blocked the trade"
 }`;
 }
 
@@ -246,29 +474,51 @@ export function generateReviewPrompt(
     takeProfit1: number;
     rationale: string;
     indicators: string[];
+    primaryLayers?: string[];
+    invalidationLevel?: number;
   },
   data: TechnicalData
 ): string {
-  return `Review this swing trading setup from another AI:
+  return `You are peer-reviewing a swing trading setup from another AI.
 
+=== ORIGINAL ANALYSIS ===
 Ticker: ${ticker}
 Timeframe: ${timeframe}
-Direction: ${originalAnalysis.direction}
-Entry: $${originalAnalysis.entryPrice}
-Stop Loss: $${originalAnalysis.stopLoss}
-Take Profit 1: $${originalAnalysis.takeProfit1}
+Direction: ${originalAnalysis.direction.toUpperCase()}
+Entry: $${originalAnalysis.entryPrice.toFixed(2)}
+Stop Loss: $${originalAnalysis.stopLoss.toFixed(2)}
+Take Profit 1: $${originalAnalysis.takeProfit1.toFixed(2)}
+${originalAnalysis.invalidationLevel ? `Invalidation Level: $${originalAnalysis.invalidationLevel.toFixed(2)}` : ''}
+
 Rationale: ${originalAnalysis.rationale}
+Primary Layers Used: ${originalAnalysis.primaryLayers?.join(', ') || 'Not specified'}
 Indicators: ${originalAnalysis.indicators.join(', ')}
 
-Current Data:
-- Price: $${data.currentPrice.toFixed(2)}
-- Trend: ${data.trend}
-- Ichimoku: ${data.ichimoku.priceAboveCloud ? 'bullish' : data.ichimoku.priceBelowCloud ? 'bearish' : 'neutral'}
-- RSI: ${data.rsi.toFixed(1)}
+=== CURRENT MARKET DATA ===
+Regime:
+- ADX: ${data.regime.adx.toFixed(1)} (${data.regime.adxTrend})
+- Classification: ${data.regime.classification}
+- ATR Expanding: ${data.regime.atrExpanding}
 
-Provide your peer review as JSON:
+Structure:
+- Price: $${data.currentPrice.toFixed(2)}
+- EMA Alignment: ${data.emaAlignment}
+- EMA Slope: ${data.emaSlope}
+- Price Structure: ${data.priceStructure.higherHighs && data.priceStructure.higherLows ? 'Bullish' : data.priceStructure.lowerHighs && data.priceStructure.lowerLows ? 'Bearish' : 'Mixed'}
+
+Volume:
+- Relative Volume: ${data.relativeVolume.toFixed(2)}x
+- Volume/Price Divergence: ${data.volumePriceDivergence ? 'WARNING' : 'None'}
+
+=== YOUR TASK ===
+1. Verify the regime classification supports a swing trade
+2. Check if the primary layers cited actually justify the setup
+3. Validate the invalidation logic
+4. Assess if Ichimoku (if used) was appropriately weighted as secondary
+
+Respond with JSON:
 {
   "agrees": boolean,
-  "commentary": "your review (1-3 sentences if agree, detailed breakdown if disagree)"
+  "commentary": "If you agree, be brief (1-3 sentences). If you disagree, explain which layer analysis was flawed and why. Always reference the framework layers."
 }`;
 }
