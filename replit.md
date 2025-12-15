@@ -117,7 +117,7 @@ Preferred communication style: Simple, everyday language.
 - **Styling**: Tailwind CSS with CSS variables for theming (dark/light mode support)
 - **Build Tool**: Vite with React plugin
 
-The frontend follows a page-based structure with shared components. Pages include Dashboard, Watchlist, History, and Settings. Custom components handle trade alerts, AI badges, scan status indicators, and filter controls.
+The frontend follows a page-based structure with shared components. Pages include Dashboard (alerts list), Watchlist, and History. Custom components handle trade alerts, AI badges, scan status indicators, and filter controls.
 
 ### Backend Architecture
 - **Framework**: Express.js with TypeScript
@@ -141,7 +141,45 @@ Core data models:
 - **Primary AI**: OpenAI (GPT) via custom base URL configuration
 - **Secondary AI**: Grok via OpenRouter API
 - **Workflow**: Either AI can identify setups (becomes AI #1), the other reviews (AI #2)
-- **Analysis**: Technical analysis prompts with mock data generation for development
+- **Analysis**: Technical analysis prompts using real market data from Polygon.io
+
+### Real-Time Data Pipeline
+
+The system fetches real market data from Polygon.io and computes technical indicators server-side:
+
+**Data Flow:**
+```
+Polygon.io API → OHLCV Data → Indicator Computation → TechnicalData → AI Analysis
+```
+
+**Key Modules:**
+- `server/polygon-client.ts`: Polygon.io data fetching layer
+  - Fetches OHLCV data for daily, 4-hour, and 1-hour timeframes
+  - In-memory caching with TTL (1hr daily, 30min 4H, 15min 1H)
+  - Rate limiting with batch processing
+  - Error handling and graceful fallbacks
+
+- `server/indicators.ts`: Comprehensive indicator computation
+  - EMA (20, 50, 100, 200 periods) with slope calculation
+  - ATR (14 period) with historical percentile ranking
+  - ADX (14 period) with +DI/-DI for trend strength
+  - Bollinger Bands (20 period, 2 std dev) with width analysis
+  - Keltner Channels with squeeze detection
+  - VWAP (volume weighted average price)
+  - RSI (14 period)
+  - Swing point detection (HH/HL/LH/LL analysis)
+  - Ichimoku Cloud (optional contextual confirmation)
+  - Market regime classification (trending, ranging, transitional, compression, expansion)
+
+- `server/technical-analysis.ts`: Data orchestration
+  - `fetchTechnicalData()`: Fetches real data and computes all indicators
+  - `getTechnicalData()`: Wrapper that falls back to mock data if API unavailable
+
+**Caching Strategy:**
+- Daily data: 1 hour TTL
+- 4-hour data: 30 minute TTL
+- 1-hour data: 15 minute TTL
+- Reduces API calls during market hours while keeping data fresh
 
 ### Project Structure
 ```
@@ -156,6 +194,9 @@ server/           # Backend Express application
   ai-service.ts   # Dual-AI integration logic
   scheduler.ts    # Cron-based scan scheduling
   storage.ts      # Data persistence layer
+  polygon-client.ts  # Polygon.io data fetching with caching
+  indicators.ts      # Technical indicator computations
+  technical-analysis.ts  # Data orchestration layer
 shared/           # Shared code between client/server
   schema.ts       # Drizzle database schema
 ```

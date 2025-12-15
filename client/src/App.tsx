@@ -10,8 +10,6 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import Dashboard from "@/pages/dashboard";
 import WatchlistPage from "@/pages/watchlist";
 import HistoryPage from "@/pages/history";
-import AnalyticsPage from "@/pages/analytics";
-import SettingsPage from "@/pages/settings";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -20,8 +18,6 @@ function Router() {
       <Route path="/" component={Dashboard} />
       <Route path="/watchlist" component={WatchlistPage} />
       <Route path="/history" component={HistoryPage} />
-      <Route path="/analytics" component={AnalyticsPage} />
-      <Route path="/settings" component={SettingsPage} />
       <Route component={NotFound} />
     </Switch>
   );
