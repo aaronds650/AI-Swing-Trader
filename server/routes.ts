@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { runFullScan, runWatchlistScan, initializeScheduler, getScanningStatus } from "./scheduler";
 import { insertTradeAlertSchema, insertTradeOutcomeSchema, insertNotificationSettingsSchema } from "@shared/schema";
+import { runValidationScan } from "./validation-scan";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -154,6 +155,17 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error triggering scan:", error);
       res.status(500).json({ error: "Failed to trigger scan" });
+    }
+  });
+
+  app.post("/api/scan/validate", async (req: Request, res: Response) => {
+    try {
+      console.log("Starting validation scan...");
+      const result = await runValidationScan();
+      res.json(result);
+    } catch (error: any) {
+      console.error("Validation scan error:", error);
+      res.status(500).json({ error: "Validation scan failed", details: error.message });
     }
   });
 
