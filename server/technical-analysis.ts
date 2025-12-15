@@ -445,6 +445,20 @@ Available archetypes:
 - range_breakout: Breakout from established trading range
 - momentum_continuation: Strong momentum continuation pattern
 
+=== INVALIDATION LOGIC (REQUIRED) ===
+Every setup MUST include explicit, non-ambiguous invalidation criteria.
+
+Invalidation types (choose one):
+- structure_break: Price breaks key swing high/low invalidating the pattern
+- ema_failure: Price closes below/above critical EMA level
+- volatility_failure: Squeeze fails to expand or volatility contracts unexpectedly
+- regime_change: Market regime shifts from favorable to unfavorable
+
+You MUST specify:
+1. The exact price level where the setup is invalidated
+2. The type of invalidation from the list above
+3. A clear explanation of WHY that level/condition invalidates the thesis
+
 === RESPONSE FORMAT ===
 
 If you identify a valid swing trading setup, respond with JSON:
@@ -460,11 +474,13 @@ If you identify a valid swing trading setup, respond with JSON:
   "takeProfit2": number,
   "takeProfit3": number (optional),
   "riskRewardRatio": number,
-  "rationale": "Explain which layers were most important and WHY those frameworks were selected. Include explicit invalidation logic.",
+  "rationale": "Explain which layers were most important and WHY those frameworks were selected.",
   "primaryLayers": ["list of primary analysis layers used, e.g., 'Regime Detection', 'EMA Structure', 'Volatility Expansion'"],
   "indicators": ["specific indicators/signals that drove the decision"],
   "risks": ["potential risks"],
-  "invalidationLevel": number (price level where setup is invalidated),
+  "invalidationLevel": number (REQUIRED: exact price where setup is invalidated),
+  "invalidationType": "structure_break" | "ema_failure" | "volatility_failure" | "regime_change" (REQUIRED),
+  "invalidationReason": "REQUIRED: Clear explanation of why this level/condition invalidates the trade thesis",
   "setupArchetypes": ["at least one archetype from the list above"],
   "archetypeRationale": "Brief explanation of why these archetypes apply to this setup",
   "isFormingSetup": boolean,

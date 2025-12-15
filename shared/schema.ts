@@ -31,6 +31,9 @@ export const tradeAlerts = pgTable("trade_alerts", {
   setupArchetypes: text("setup_archetypes").array(), // AI-only metadata for learning: 'trend_pullback', 'break_and_retest', etc.
   archetypeRationale: text("archetype_rationale"), // AI explanation of why archetype applies
   marketRegime: text("market_regime"), // AI-only metadata: 'trending', 'ranging', 'transitional', 'volatility_compression', 'volatility_expansion'
+  invalidationLevel: real("invalidation_level"), // Price level where setup is invalidated
+  invalidationType: text("invalidation_type"), // 'structure_break', 'ema_failure', 'volatility_failure', 'regime_change'
+  invalidationReason: text("invalidation_reason"), // Explicit explanation of invalidation logic
 });
 
 export const insertTradeAlertSchema = createInsertSchema(tradeAlerts).omit({

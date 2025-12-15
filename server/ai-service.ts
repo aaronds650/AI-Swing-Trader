@@ -40,6 +40,8 @@ interface AIAnalysisResult {
   reason?: string;
   setupArchetypes?: string[];
   archetypeRationale?: string;
+  invalidationType?: string;
+  invalidationReason?: string;
 }
 
 interface AIReviewResult {
@@ -351,6 +353,9 @@ export async function scanTickerWithDualAI(
     setupArchetypes: primaryResult.setupArchetypes || ['trend_pullback'],
     archetypeRationale: primaryResult.archetypeRationale || 'Default archetype classification',
     marketRegime: technicalData.regime.classification,
+    invalidationLevel: primaryResult.invalidationLevel,
+    invalidationType: primaryResult.invalidationType || 'structure_break',
+    invalidationReason: primaryResult.invalidationReason || 'Setup invalidated if price breaks key structure level',
   };
 
   return { alert, originatingAI };
