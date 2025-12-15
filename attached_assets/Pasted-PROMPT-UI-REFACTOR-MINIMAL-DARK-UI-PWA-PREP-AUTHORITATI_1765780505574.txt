@@ -1,0 +1,235 @@
+PROMPT — UI REFACTOR + MINIMAL DARK UI + PWA PREP (AUTHORITATIVE)
+
+Objective:
+Refactor the existing frontend to remove unnecessary UI, then build a minimal, dark-theme UI whose sole purpose is to view AI-generated trade alerts and watchlist items.
+This UI must support push notifications later but must not add logic, analytics, or configuration.
+
+This is a viewer, not a trading terminal.
+
+STEP 1 — UI CLEANUP / REFACTOR (DO THIS FIRST)
+
+Before building anything new:
+
+REMOVE / DELETE:
+
+Analytics pages
+
+Settings pages
+
+Dashboards
+
+Charts
+
+Indicator visualizations
+
+Performance summaries
+
+Any advanced or decorative UI components
+
+Any unused navigation items
+
+KEEP:
+
+Alerts data
+
+Watchlist data
+
+History / log data
+
+Execution summaries
+
+All backend APIs, services, scheduler, AI logic, and data pipeline
+
+RULES:
+
+Do NOT modify backend logic
+
+Do NOT modify scanning logic
+
+Do NOT modify AI workflows
+
+This step is simplification only
+
+Once cleanup is complete, proceed immediately to Step 2.
+
+STEP 2 — MINIMAL DARK UI (ENGINE-FIRST)
+CORE UI PRINCIPLES (NON-NEGOTIABLE)
+
+Dark theme only
+
+Mobile-first, single-column layout
+
+Minimal components
+
+No charts
+
+No dashboards
+
+No indicator visuals
+
+No analytics
+
+UI must not influence trading logic
+
+GLOBAL LAYOUT
+
+Top bar (always visible):
+
+App name (subtle)
+
+System status indicator:
+
+🟢 Running
+
+🟡 Scanning
+
+🔴 Error
+
+Last scan timestamp
+
+No sidebars. No clutter.
+
+SCREEN 1 — ALERTS (PRIMARY)
+Alert List (chronological)
+
+Each alert card (collapsed view) shows:
+
+Ticker symbol (large, bold)
+
+Direction (Long / Short)
+
+Timeframe (Daily / 4H / 1H)
+
+Alert generated timestamp
+
+Status badge: NEW / VIEWED / EXPIRED
+
+Quick verdict:
+
+“AI #1 + AI #2 agree”
+
+OR “Peer review flagged risks”
+
+Tap to expand.
+
+Alert Expanded View
+
+Section 1 — Trade Plan
+
+Entry price (or range)
+
+Stop loss
+
+Take profit levels (TP1 / TP2 / TP3)
+
+Risk-to-reward summary
+
+Section 2 — AI #1 (Originating AI)
+
+Short explanation:
+
+Trend
+
+Structure
+
+Volatility
+
+Why the setup is valid
+
+Section 3 — AI #2 (Peer Review)
+
+If agrees → 1–2 sentence confirmation
+
+If disagrees → detailed risk explanation
+
+Section 4 — Metadata
+
+Indicators used
+
+Timeframes evaluated
+
+Scan type (full vs watchlist)
+
+Placeholder (UI only, no logic):
+
+“Mark as Win / Loss / Ignored”
+
+SCREEN 2 — WATCHLIST
+
+Shows forming setups only.
+
+Each item displays:
+
+Ticker
+
+Timeframe
+
+Reason for watchlisting
+
+Last evaluated timestamp
+
+Time on watchlist
+
+No alerts triggered here.
+
+SCREEN 3 — HISTORY / LOG (READ-ONLY)
+
+Purpose: audit trail.
+
+Displays:
+
+All past alerts
+
+Including missed or ignored ones
+
+Filterable by:
+
+Date
+
+Ticker
+
+Status
+
+STEP 3 — PWA PREPARATION (NO NOTIFICATIONS YET)
+
+Prepare the app as a Progressive Web App:
+
+Installable to phone home screen
+
+Fullscreen on mobile
+
+No push notification wiring yet
+
+No email logic
+
+This is foundation only.
+
+EXPLICITLY DO NOT DO
+
+Do not add charts
+
+Do not add analytics
+
+Do not add settings pages
+
+Do not wire notifications
+
+Do not add feedback logic
+
+Do not modify AI or trading logic
+
+FINAL CONFIRMATION REQUIRED
+
+Once complete, confirm:
+
+Old UI was removed
+
+Only Alerts / Watchlist / History remain
+
+Dark theme is applied
+
+App is installable as PWA
+
+Backend behavior is unchanged
+
+Stop after this step.
