@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import { 
-  generateMockTechnicalData, 
+  getTechnicalData, 
   generateSetupPrompt, 
   generateReviewPrompt,
   type TechnicalData,
@@ -381,7 +381,11 @@ export async function scanTickerWithDualAI(
   ticker: string,
   timeframe: string
 ): Promise<DualAIResult | null> {
-  const technicalData = generateMockTechnicalData(ticker);
+  // Map timeframe string to polygon timeframe type
+  const polygonTimeframe = timeframe === 'daily' ? 'daily' : timeframe === '4h' ? '4h' : '1h';
+  
+  // Fetch real technical data from Polygon + compute indicators
+  const technicalData = await getTechnicalData(ticker, polygonTimeframe as 'daily' | '4h' | '1h');
   
   // ============================================================
   // STEP 1: REGIME GATEKEEPER (Server-side, mandatory)

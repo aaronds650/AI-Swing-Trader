@@ -1,3 +1,6 @@
+import { fetchOHLCV, OHLCVData } from './polygon-client';
+import { computeTechnicalData } from './indicators';
+
 export interface TechnicalData {
   ticker: string;
   currentPrice: number;
@@ -253,6 +256,48 @@ export function generateMockTechnicalData(ticker: string): TechnicalData {
     rsi: 30 + Math.random() * 40,
     trend: trendDir,
   };
+}
+
+/**
+ * Fetch real technical data from Polygon.io and compute indicators
+ * This replaces generateMockTechnicalData for production use
+ */
+export async function fetchTechnicalData(
+  ticker: string,
+  timeframe: 'daily' | '4h' | '1h' = 'daily'
+): Promise<TechnicalData> {
+  try {
+    console.log(`[TechnicalAnalysis] Fetching data for ${ticker} (${timeframe})`);
+    
+    // Fetch OHLCV data from Polygon
+    const ohlcvData = await fetchOHLCV(ticker, timeframe);
+    
+    // Compute all technical indicators
+    const technicalData = computeTechnicalData(ohlcvData);
+    
+    console.log(`[TechnicalAnalysis] Computed indicators for ${ticker}: regime=${technicalData.regime.classification}, trend=${technicalData.trend}`);
+    
+    return technicalData;
+  } catch (error) {
+    console.error(`[TechnicalAnalysis] Error fetching data for ${ticker}:`, error);
+    throw error;
+  }
+}
+
+/**
+ * Get technical data - uses real data if available, falls back to mock
+ */
+export async function getTechnicalData(
+  ticker: string,
+  timeframe: 'daily' | '4h' | '1h' = 'daily',
+  useMockData: boolean = false
+): Promise<TechnicalData> {
+  if (useMockData || !process.env.POLYGON_API_KEY) {
+    console.log(`[TechnicalAnalysis] Using mock data for ${ticker}`);
+    return generateMockTechnicalData(ticker);
+  }
+  
+  return fetchTechnicalData(ticker, timeframe);
 }
 
 export function analyzeForSetup(data: TechnicalData, timeframe: string): SetupSignal | null {
