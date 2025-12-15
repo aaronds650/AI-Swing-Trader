@@ -1,0 +1,124 @@
+PROMPT — ADD HUMAN-READABLE EXECUTION SUMMARIES (NON-INVASIVE)
+
+Objective:
+Add clear, human-readable execution summaries so I can understand what the system did and why, without changing trading logic, thresholds, or workflows.
+
+This is observability only, not new decision-making.
+
+SCOPE (DO NOT EXCEED)
+✅ DO
+
+Add execution summaries at each stage of the pipeline
+
+Make summaries readable by a non-coder
+
+Log summaries per scan and per symbol
+
+Expose summaries via a simple backend endpoint or log output
+
+Ensure summaries reflect actual execution, not AI explanation
+
+❌ DO NOT
+
+Change scan logic
+
+Change indicator logic
+
+Change AI prompts or thresholds
+
+Change alert rules
+
+Add UI, charts, dashboards, or styling
+
+Add notifications or emails
+
+Add learning or feedback systems
+
+REQUIRED EXECUTION SUMMARY STRUCTURE
+1️⃣ Scan-Level Summary (per scan run)
+
+Include:
+
+Scan timestamp
+
+Scan type: FULL_UNIVERSE or WATCHLIST_ONLY
+
+Symbols evaluated
+
+Symbols rejected (count + reason buckets)
+
+Symbols added to watchlist
+
+Alerts generated
+
+Errors (if any)
+
+Example (structure only):
+
+Scan Summary — 2025-01-15 13:00 ET
+• Symbols evaluated: 110
+• Rejected (Regime): 72
+• Rejected (Structure): 28
+• Added to Watchlist: 6
+• Alerts Generated: 1
+• Errors: 0
+
+2️⃣ Symbol-Level Decision Summary
+
+For each evaluated symbol, log:
+
+Symbol
+
+Timeframe(s) evaluated
+
+Indicators computed (names only)
+
+Decision outcome:
+
+REJECTED
+
+WATCHLIST
+
+ALERT
+
+Primary rejection or acceptance reason (1–2 lines)
+
+Example:
+
+GOOGL — Daily
+Indicators: EMA, ADX, ATR, BB Width, VWAP
+Outcome: WATCHLIST
+Reason: Trend intact but volatility compression detected; awaiting expansion
+
+3️⃣ AI Peer Review Summary (Alerts Only)
+
+For alerts only, include:
+
+Which AI originated the trade
+
+Whether AI #2 agreed or disagreed
+
+If agreed → brief confirmation (1 sentence)
+
+If disagreed → detailed risk explanation (already implemented logic)
+
+Example:
+
+AI #1: OpenAI
+AI #2: Grok
+Peer Review: AGREES
+Commentary: Confirms trend strength and EMA alignment on higher timeframe
+
+TECHNICAL IMPLEMENTATION NOTES
+
+Summaries must be generated after execution, not inferred
+
+Store summaries in memory or database (no UI work)
+
+Provide an API endpoint like:
+
+GET /api/execution-summaries
+
+Ensure summaries do not block or slow scans
+
+Use plain text or structured JSON (your choice)

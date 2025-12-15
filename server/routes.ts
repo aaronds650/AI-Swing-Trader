@@ -4,6 +4,7 @@ import { storage } from "./storage";
 import { runFullScan, runWatchlistScan, initializeScheduler, getScanningStatus } from "./scheduler";
 import { insertTradeAlertSchema, insertTradeOutcomeSchema, insertNotificationSettingsSchema } from "@shared/schema";
 import { runValidationScan } from "./validation-scan";
+import { getSummaries, getLatestSummary, formatScanSummary } from "./execution-summary";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -166,6 +167,46 @@ export async function registerRoutes(
     } catch (error: any) {
       console.error("Validation scan error:", error);
       res.status(500).json({ error: "Validation scan failed", details: error.message });
+    }
+  });
+
+  app.get("/api/execution-summaries", async (req: Request, res: Response) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 10;
+      const format = req.query.format as string;
+      const summaries = getSummaries(limit);
+      
+      if (format === 'text') {
+        const textOutput = summaries.map(s => formatScanSummary(s)).join('\n\n---\n\n');
+        res.type('text/plain').send(textOutput);
+      } else {
+        res.json({
+          count: summaries.length,
+          summaries,
+        });
+      }
+    } catch (error) {
+      console.error("Error fetching execution summaries:", error);
+      res.status(500).json({ error: "Failed to fetch execution summaries" });
+    }
+  });
+
+  app.get("/api/execution-summaries/latest", async (req: Request, res: Response) => {
+    try {
+      const latest = getLatestSummary();
+      if (!latest) {
+        return res.status(404).json({ error: "No execution summaries available" });
+      }
+      
+      const format = req.query.format as string;
+      if (format === 'text') {
+        res.type('text/plain').send(formatScanSummary(latest));
+      } else {
+        res.json(latest);
+      }
+    } catch (error) {
+      console.error("Error fetching latest execution summary:", error);
+      res.status(500).json({ error: "Failed to fetch latest execution summary" });
     }
   });
 

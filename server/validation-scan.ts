@@ -1,6 +1,13 @@
 import { fetchOHLCV } from './polygon-client';
 import { computeTechnicalData } from './indicators';
 import { type TechnicalData } from './technical-analysis';
+import { 
+  type ScanSummary, 
+  type SymbolSummary, 
+  generateScanId, 
+  storeSummary, 
+  logScanSummary 
+} from './execution-summary';
 
 interface LayerStatus {
   passed: boolean;
@@ -254,7 +261,11 @@ async function validateSymbol(ticker: string): Promise<SymbolValidationResult> {
 export async function runValidationScan(): Promise<{
   results: SymbolValidationResult[];
   summary: ValidationSummary;
+  executionSummary: ScanSummary;
 }> {
+  const startTime = Date.now();
+  const scanId = generateScanId();
+  
   console.log('\n' + '='.repeat(80));
   console.log('SYSTEM EXECUTION VERIFICATION SCAN');
   console.log('='.repeat(80));
@@ -263,6 +274,7 @@ export async function runValidationScan(): Promise<{
   console.log('='.repeat(80));
 
   const results: SymbolValidationResult[] = [];
+  const symbolSummaries: SymbolSummary[] = [];
   const summary: ValidationSummary = {
     symbolsProcessed: 0,
     rejectedAtRegime: 0,
@@ -279,22 +291,67 @@ export async function runValidationScan(): Promise<{
     results.push(result);
     summary.symbolsProcessed++;
 
+    // Build symbol-level summary
+    const indicators = ['EMA', 'ADX', 'ATR', 'BB Width', 'Keltner', 'VWAP', 'RSI'];
+    let outcome: 'REJECTED' | 'WATCHLIST' | 'ALERT';
+    let reason: string;
+    
     if (result.dataError) {
       summary.errors.push(`${ticker}: ${result.dataError}`);
+      outcome = 'REJECTED';
+      reason = `Error: ${result.dataError}`;
     } else if (result.outcome === 'rejected') {
+      outcome = 'REJECTED';
       if (!result.layers.regime.passed) {
         summary.rejectedAtRegime++;
+        reason = result.layers.regime.reason;
       } else if (!result.layers.structure.passed) {
         summary.rejectedAtStructure++;
+        reason = result.layers.structure.reason;
+      } else {
+        reason = result.rejectionReason || 'Unknown rejection reason';
       }
     } else if (result.outcome === 'watchlist') {
+      outcome = 'WATCHLIST';
       summary.addedToWatchlist++;
       summary.rejectedAtVolatility++;
-    } else if (result.outcome === 'alert') {
+      reason = result.layers.volatility.reason;
+    } else {
+      outcome = 'ALERT';
       summary.fullAlertsGenerated++;
+      reason = 'All 5-layer checks passed; setup meets criteria';
     }
-    // Rate limiting is handled by polygon-client.ts - no additional delay needed
+
+    symbolSummaries.push({
+      symbol: ticker,
+      timeframe: 'Daily',
+      indicators,
+      outcome,
+      reason,
+    });
   }
+
+  const durationMs = Date.now() - startTime;
+
+  // Create and store execution summary
+  const executionSummary: ScanSummary = {
+    id: scanId,
+    timestamp: new Date(),
+    scanType: 'VALIDATION',
+    symbolsEvaluated: summary.symbolsProcessed,
+    rejectedRegime: summary.rejectedAtRegime,
+    rejectedStructure: summary.rejectedAtStructure,
+    rejectedVolatility: summary.rejectedAtVolatility,
+    addedToWatchlist: summary.addedToWatchlist,
+    alertsGenerated: summary.fullAlertsGenerated,
+    errors: summary.errors.length,
+    errorMessages: summary.errors,
+    symbolSummaries,
+    durationMs,
+  };
+
+  storeSummary(executionSummary);
+  logScanSummary(executionSummary);
 
   console.log('\n' + '='.repeat(80));
   console.log('SYSTEM HEALTH CHECK SUMMARY');
@@ -310,5 +367,5 @@ export async function runValidationScan(): Promise<{
   }
   console.log('='.repeat(80));
 
-  return { results, summary };
+  return { results, summary, executionSummary };
 }
