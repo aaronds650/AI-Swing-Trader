@@ -2,6 +2,13 @@ import cron from "node-cron";
 import { storage } from "./storage";
 import { scanTickers, scanTickerWithDualAI } from "./ai-service";
 import { getUniverseTickers } from "./technical-analysis";
+import {
+  SymbolSummary,
+  ScanSummary,
+  generateScanId,
+  storeSummary,
+  logScanSummary,
+} from "./execution-summary";
 
 const DAILY_ALERT_LIMIT = 5;
 
@@ -37,11 +44,17 @@ export async function runFullScan(): Promise<{ alertsCreated: number; watchlistA
   }
 
   isScanning = true;
+  const startTime = Date.now();
   const tickers = getUniverseTickers();
   const timeframes = ['daily', '4h'];
   const totalScans = tickers.length * timeframes.length;
 
   console.log(`Starting full universe scan: ${tickers.length} tickers, ${timeframes.length} timeframes`);
+
+  const symbolSummaries: SymbolSummary[] = [];
+  let rejectedCount = 0;
+  let errorCount = 0;
+  const errorMessages: string[] = [];
 
   try {
     await storage.startScan('full_universe', totalScans);
@@ -67,31 +80,80 @@ export async function runFullScan(): Promise<{ alertsCreated: number; watchlistA
           
           const result = await scanTickerWithDualAI(ticker, timeframe);
 
-          if (result?.alert && alertsCreated < remainingAlertSlots) {
-            await storage.createAlert(result.alert);
-            alertsCreated++;
-            
-            if (existingWatchlist) {
-              await storage.updateWatchlistItem(existingWatchlist.id, { status: 'ready' });
+          if (result === null) {
+            rejectedCount++;
+            symbolSummaries.push({
+              symbol: ticker,
+              timeframe,
+              indicators: [],
+              outcome: 'REJECTED',
+              reason: 'Failed regime/structure validation',
+            });
+          } else if (result.alert) {
+            if (alertsCreated < remainingAlertSlots) {
+              await storage.createAlert(result.alert);
+              alertsCreated++;
+              
+              symbolSummaries.push({
+                symbol: ticker,
+                timeframe,
+                indicators: result.alert.indicatorsUsed || [],
+                outcome: 'ALERT',
+                reason: 'High-confidence setup identified',
+                aiPeerReview: {
+                  originatingAI: result.originatingAI === 'openai' ? 'OpenAI' : 'Grok',
+                  reviewingAI: result.originatingAI === 'openai' ? 'Grok' : 'OpenAI',
+                  agreement: result.alert.ai2Agreement,
+                  commentary: result.alert.ai2Commentary || 'No commentary',
+                },
+              });
+              
+              if (existingWatchlist) {
+                await storage.updateWatchlistItem(existingWatchlist.id, { status: 'ready' });
+              }
+            } else {
+              symbolSummaries.push({
+                symbol: ticker,
+                timeframe,
+                indicators: result.alert.indicatorsUsed || [],
+                outcome: 'WATCHLIST',
+                reason: 'Alert identified but daily limit reached',
+                aiPeerReview: {
+                  originatingAI: result.originatingAI === 'openai' ? 'OpenAI' : 'Grok',
+                  reviewingAI: result.originatingAI === 'openai' ? 'Grok' : 'OpenAI',
+                  agreement: result.alert.ai2Agreement,
+                  commentary: result.alert.ai2Commentary || 'No commentary',
+                },
+              });
             }
-          }
-
-          if (result?.watchlistItem && !existingWatchlist) {
-            await storage.createWatchlistItem(result.watchlistItem);
-            watchlistAdded++;
-          } else if (result?.watchlistItem && existingWatchlist) {
-            await storage.updateWatchlistItem(existingWatchlist.id, {
-              proximityToTrigger: result.watchlistItem.proximityToTrigger,
-              lastScanned: new Date(),
+          } else if (result.watchlistItem) {
+            if (!existingWatchlist) {
+              await storage.createWatchlistItem(result.watchlistItem);
+              watchlistAdded++;
+            } else {
+              await storage.updateWatchlistItem(existingWatchlist.id, {
+                proximityToTrigger: result.watchlistItem.proximityToTrigger,
+                lastScanned: new Date(),
+              });
+            }
+            
+            symbolSummaries.push({
+              symbol: ticker,
+              timeframe,
+              indicators: result.watchlistItem.indicatorsForming || [],
+              outcome: 'WATCHLIST',
+              reason: 'Setup forming, added to watchlist',
             });
           }
         } catch (error) {
+          const errorMsg = `${ticker}/${timeframe}: ${error instanceof Error ? error.message : 'Unknown error'}`;
           console.error(`Error scanning ${ticker} on ${timeframe}:`, error);
+          errorCount++;
+          errorMessages.push(errorMsg);
         }
 
         scanned++;
         await storage.updateScanProgress(scanned, alertsCreated);
-        // Rate limiting is handled by polygon-client.ts - minimal delay for iteration
         await new Promise(resolve => setTimeout(resolve, 50));
       }
     }
@@ -101,12 +163,53 @@ export async function runFullScan(): Promise<{ alertsCreated: number; watchlistA
     const nextScan = getNextScheduledScan();
     await storage.completeScan(alertsCreated, nextScan);
 
+    const scanSummary: ScanSummary = {
+      id: generateScanId(),
+      timestamp: new Date(),
+      scanType: 'FULL_UNIVERSE',
+      symbolsEvaluated: scanned,
+      rejectedRegime: rejectedCount,
+      rejectedStructure: 0,
+      rejectedVolatility: 0,
+      addedToWatchlist: watchlistAdded,
+      alertsGenerated: alertsCreated,
+      errors: errorCount,
+      errorMessages,
+      symbolSummaries,
+      durationMs: Date.now() - startTime,
+    };
+
+    storeSummary(scanSummary);
+    logScanSummary(scanSummary);
+
     console.log(`Full scan complete: ${alertsCreated} alerts, ${watchlistAdded} watchlist items`);
     return { alertsCreated, watchlistAdded };
 
   } catch (error) {
     console.error("Full scan error:", error);
     await storage.failScan(error instanceof Error ? error.message : 'Unknown error');
+    
+    errorMessages.push(error instanceof Error ? error.message : 'Unknown error');
+    errorCount++;
+    
+    const scanSummary: ScanSummary = {
+      id: generateScanId(),
+      timestamp: new Date(),
+      scanType: 'FULL_UNIVERSE',
+      symbolsEvaluated: symbolSummaries.length,
+      rejectedRegime: rejectedCount,
+      rejectedStructure: 0,
+      rejectedVolatility: 0,
+      addedToWatchlist: symbolSummaries.filter(s => s.outcome === 'WATCHLIST').length,
+      alertsGenerated: symbolSummaries.filter(s => s.outcome === 'ALERT').length,
+      errors: errorCount,
+      errorMessages,
+      symbolSummaries,
+      durationMs: Date.now() - startTime,
+    };
+    storeSummary(scanSummary);
+    logScanSummary(scanSummary);
+    
     return { alertsCreated: 0, watchlistAdded: 0 };
   } finally {
     isScanning = false;
@@ -120,6 +223,7 @@ export async function runWatchlistScan(): Promise<{ alertsCreated: number; updat
   }
 
   isScanning = true;
+  const startTime = Date.now();
   const watchlist = await storage.getActiveWatchlist();
   
   if (watchlist.length === 0) {
@@ -128,6 +232,11 @@ export async function runWatchlistScan(): Promise<{ alertsCreated: number; updat
   }
 
   console.log(`Starting watchlist scan: ${watchlist.length} items`);
+
+  const symbolSummaries: SymbolSummary[] = [];
+  let rejectedCount = 0;
+  let errorCount = 0;
+  const errorMessages: string[] = [];
 
   try {
     await storage.startScan('watchlist_only', watchlist.length);
@@ -144,28 +253,96 @@ export async function runWatchlistScan(): Promise<{ alertsCreated: number; updat
       try {
         const result = await scanTickerWithDualAI(item.ticker, item.timeframe);
 
-        if (result?.alert && alertsCreated < remainingAlertSlots) {
-          await storage.createAlert(result.alert);
-          alertsCreated++;
-          await storage.updateWatchlistItem(item.id, { status: 'ready' });
-        } else if (result?.watchlistItem) {
+        if (result === null) {
+          rejectedCount++;
+          symbolSummaries.push({
+            symbol: item.ticker,
+            timeframe: item.timeframe,
+            indicators: [],
+            outcome: 'REJECTED',
+            reason: 'Failed regime/structure validation',
+          });
+        } else if (result.alert) {
+          if (alertsCreated < remainingAlertSlots) {
+            await storage.createAlert(result.alert);
+            alertsCreated++;
+            await storage.updateWatchlistItem(item.id, { status: 'ready' });
+            
+            symbolSummaries.push({
+              symbol: item.ticker,
+              timeframe: item.timeframe,
+              indicators: result.alert.indicatorsUsed || [],
+              outcome: 'ALERT',
+              reason: 'Setup triggered from watchlist',
+              aiPeerReview: {
+                originatingAI: result.originatingAI === 'openai' ? 'OpenAI' : 'Grok',
+                reviewingAI: result.originatingAI === 'openai' ? 'Grok' : 'OpenAI',
+                agreement: result.alert.ai2Agreement,
+                commentary: result.alert.ai2Commentary || 'No commentary',
+              },
+            });
+          } else {
+            symbolSummaries.push({
+              symbol: item.ticker,
+              timeframe: item.timeframe,
+              indicators: result.alert.indicatorsUsed || [],
+              outcome: 'WATCHLIST',
+              reason: 'Alert identified but daily limit reached',
+              aiPeerReview: {
+                originatingAI: result.originatingAI === 'openai' ? 'OpenAI' : 'Grok',
+                reviewingAI: result.originatingAI === 'openai' ? 'Grok' : 'OpenAI',
+                agreement: result.alert.ai2Agreement,
+                commentary: result.alert.ai2Commentary || 'No commentary',
+              },
+            });
+          }
+        } else if (result.watchlistItem) {
           await storage.updateWatchlistItem(item.id, {
             proximityToTrigger: result.watchlistItem.proximityToTrigger,
             lastScanned: new Date(),
           });
           updated++;
+          
+          symbolSummaries.push({
+            symbol: item.ticker,
+            timeframe: item.timeframe,
+            indicators: result.watchlistItem.indicatorsForming || [],
+            outcome: 'WATCHLIST',
+            reason: 'Still forming, updated proximity',
+          });
         }
       } catch (error) {
+        const errorMsg = `${item.ticker}/${item.timeframe}: ${error instanceof Error ? error.message : 'Unknown error'}`;
         console.error(`Error scanning watchlist item ${item.ticker}:`, error);
+        errorCount++;
+        errorMessages.push(errorMsg);
       }
 
       await storage.updateScanProgress(i + 1, alertsCreated);
-      // Rate limiting is handled by polygon-client.ts - minimal delay for iteration
       await new Promise(resolve => setTimeout(resolve, 50));
     }
 
     const nextScan = new Date(Date.now() + 60 * 60 * 1000);
     await storage.completeScan(alertsCreated, nextScan);
+
+    const scanSummary: ScanSummary = {
+      id: generateScanId(),
+      timestamp: new Date(),
+      scanType: 'WATCHLIST_ONLY',
+      symbolsEvaluated: watchlist.length,
+      rejectedRegime: rejectedCount,
+      rejectedStructure: 0,
+      rejectedVolatility: 0,
+      addedToWatchlist: 0,
+      alertsGenerated: alertsCreated,
+      errors: errorCount,
+      errorMessages,
+      symbolSummaries,
+      durationMs: Date.now() - startTime,
+    };
+
+    storeSummary(scanSummary);
+    logScanSummary(scanSummary);
 
     console.log(`Watchlist scan complete: ${alertsCreated} alerts, ${updated} updated`);
     return { alertsCreated, updated };
@@ -173,6 +350,28 @@ export async function runWatchlistScan(): Promise<{ alertsCreated: number; updat
   } catch (error) {
     console.error("Watchlist scan error:", error);
     await storage.failScan(error instanceof Error ? error.message : 'Unknown error');
+    
+    errorMessages.push(error instanceof Error ? error.message : 'Unknown error');
+    errorCount++;
+    
+    const scanSummary: ScanSummary = {
+      id: generateScanId(),
+      timestamp: new Date(),
+      scanType: 'WATCHLIST_ONLY',
+      symbolsEvaluated: symbolSummaries.length,
+      rejectedRegime: rejectedCount,
+      rejectedStructure: 0,
+      rejectedVolatility: 0,
+      addedToWatchlist: 0,
+      alertsGenerated: symbolSummaries.filter(s => s.outcome === 'ALERT').length,
+      errors: errorCount,
+      errorMessages,
+      symbolSummaries,
+      durationMs: Date.now() - startTime,
+    };
+    storeSummary(scanSummary);
+    logScanSummary(scanSummary);
+    
     return { alertsCreated: 0, updated: 0 };
   } finally {
     isScanning = false;
