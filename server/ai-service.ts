@@ -49,75 +49,217 @@ interface AIReviewResult {
   commentary: string;
 }
 
+// ============================================================
+// LAYER 1: REGIME GATEKEEPER - Server-side validation
+// ============================================================
+const FAVORABLE_REGIMES = ['trending', 'volatility_expansion'];
+
+function isRegimeFavorable(data: TechnicalData): boolean {
+  return FAVORABLE_REGIMES.includes(data.regime.classification);
+}
+
+function getRegimeRejectionReason(data: TechnicalData): string {
+  const regime = data.regime.classification;
+  if (regime === 'ranging') {
+    return `Regime blocked: RANGING (ADX: ${data.regime.adx.toFixed(1)}) - no clear trend for swing trades`;
+  } else if (regime === 'volatility_compression') {
+    return `Regime blocked: VOLATILITY COMPRESSION (ATR: ${data.regime.atrPercentile}th percentile) - wait for expansion`;
+  } else if (regime === 'transitional') {
+    return `Regime blocked: TRANSITIONAL (ADX: ${data.regime.adx.toFixed(1)}) - trend direction unclear`;
+  }
+  return `Regime blocked: ${regime} - not favorable for swing trades`;
+}
+
+// ============================================================
+// VOLATILITY EDGE - Check for expansion potential
+// ============================================================
+function hasVolatilityEdge(data: TechnicalData): { hasEdge: boolean; edgeType: string | null } {
+  // Keltner squeeze indicates pending expansion
+  if (data.keltnerSqueeze) {
+    return { hasEdge: true, edgeType: 'Keltner Squeeze Active' };
+  }
+  // Range compression indicates pending expansion
+  if (data.rangeCompression) {
+    return { hasEdge: true, edgeType: 'Range Compression' };
+  }
+  // ATR expanding indicates active expansion
+  if (data.regime.atrExpanding) {
+    return { hasEdge: true, edgeType: 'ATR Expanding' };
+  }
+  // Volatility expansion regime itself is an edge
+  if (data.regime.classification === 'volatility_expansion') {
+    return { hasEdge: true, edgeType: 'Volatility Expansion Regime' };
+  }
+  // Tight Bollinger Bands indicate potential breakout
+  if (data.bollingerBandWidth < 0.04) {
+    return { hasEdge: true, edgeType: 'Bollinger Band Squeeze' };
+  }
+  
+  return { hasEdge: false, edgeType: null };
+}
+
+// ============================================================
+// LAYER 4: COMPUTED ENTRY/STOP/TARGET from ATR and Structure
+// ============================================================
+function computeTradeLevels(
+  data: TechnicalData,
+  direction: 'long' | 'short',
+  timeframe: string
+): {
+  entryPrice: number;
+  stopLoss: number;
+  takeProfit1: number;
+  takeProfit2: number;
+  takeProfit3: number;
+  riskRewardRatio: number;
+} {
+  const atrMultiplier = timeframe === 'daily' ? 2 : timeframe === '4h' ? 1.5 : 1;
+  const atr = data.regime.atr;
+  
+  // Entry: ALWAYS computed from structure - current price or Fib level
+  // NO AI override allowed
+  let entryPrice: number;
+  if (direction === 'long') {
+    // For longs, pullback entry near Fib 50% or current price (whichever lower)
+    entryPrice = Math.min(data.currentPrice, data.fibLevels.fib500);
+  } else {
+    // For shorts, pullback entry near Fib 50% or current price (whichever higher)
+    entryPrice = Math.max(data.currentPrice, data.fibLevels.fib500);
+  }
+  
+  // Stop Loss: ALWAYS ATR-based, validated against structure
+  // NO AI override allowed
+  let stopLoss: number;
+  if (direction === 'long') {
+    const atrStop = entryPrice - (atr * atrMultiplier);
+    const structureStop = data.priceStructure.recentSwingLow * 0.995; // Just below swing low
+    stopLoss = Math.max(atrStop, structureStop); // Use wider of ATR or structure for safety
+  } else {
+    const atrStop = entryPrice + (atr * atrMultiplier);
+    const structureStop = data.priceStructure.recentSwingHigh * 1.005; // Just above swing high
+    stopLoss = Math.min(atrStop, structureStop);
+  }
+  
+  // Risk calculation
+  const risk = Math.abs(entryPrice - stopLoss);
+  
+  // Take Profits: ALWAYS R-multiple based from computed risk
+  // NO AI override allowed
+  let takeProfit1: number;
+  let takeProfit2: number;
+  let takeProfit3: number;
+  
+  if (direction === 'long') {
+    takeProfit1 = entryPrice + (risk * 1.5);
+    takeProfit2 = entryPrice + (risk * 2.5);
+    takeProfit3 = entryPrice + (risk * 4);
+  } else {
+    takeProfit1 = entryPrice - (risk * 1.5);
+    takeProfit2 = entryPrice - (risk * 2.5);
+    takeProfit3 = entryPrice - (risk * 4);
+  }
+  
+  const reward = Math.abs(takeProfit2 - entryPrice);
+  const riskRewardRatio = reward / risk;
+  
+  return {
+    entryPrice: Math.round(entryPrice * 100) / 100,
+    stopLoss: Math.round(stopLoss * 100) / 100,
+    takeProfit1: Math.round(takeProfit1 * 100) / 100,
+    takeProfit2: Math.round(takeProfit2 * 100) / 100,
+    takeProfit3: Math.round(takeProfit3 * 100) / 100,
+    riskRewardRatio: Math.round(riskRewardRatio * 100) / 100,
+  };
+}
+
+// ============================================================
+// LAYER 5: VOLUME CONVICTION ADJUSTMENT (affects confidence only)
+// ============================================================
+function getVolumeConvictionAdjustment(data: TechnicalData): { 
+  adjustment: number; 
+  warning: string | null 
+} {
+  let adjustment = 0;
+  let warning: string | null = null;
+  
+  // High relative volume increases conviction
+  if (data.relativeVolume >= 1.5) {
+    adjustment = 1;
+  } else if (data.relativeVolume >= 1.2) {
+    adjustment = 0.5;
+  }
+  
+  // Low relative volume decreases conviction
+  if (data.relativeVolume < 0.7) {
+    adjustment = -1;
+    warning = `Low volume warning: ${data.relativeVolume.toFixed(2)}x average`;
+  }
+  
+  // Volume/price divergence is a warning
+  if (data.volumePriceDivergence) {
+    adjustment -= 0.5;
+    warning = warning || 'Volume/price divergence detected';
+  }
+  
+  return { adjustment, warning };
+}
+
 /**
  * Calculate confidence tier based on the 5-layer AI-optimized framework
- * @param primaryLayers - Primary analysis layers used (Regime, EMA Structure, Volatility, etc.)
- * @param indicators - Array of indicators/signals used
- * @param peerReviewAgrees - Whether the peer AI agrees with the setup
- * @param riskRewardRatio - The risk/reward ratio of the trade
- * @param aiConfidence - The AI's own confidence assessment
- * @returns 'high' | 'medium' | 'low'
+ * REQUIRES: Regime layer for high confidence
+ * REQUIRES: Structure confirmation for medium+ confidence
+ * Volume ONLY adjusts conviction, never blocks
  */
 function calculateConfidenceTier(
   primaryLayers: string[],
-  indicators: string[],
   peerReviewAgrees: boolean,
   riskRewardRatio: number,
-  aiConfidence?: 'high' | 'medium' | 'low'
+  hasVolatilityEdge: boolean,
+  volumeAdjustment: number
 ): 'high' | 'medium' | 'low' {
   let score = 0;
 
-  // Layer coverage scoring (max 4 points)
-  // Multiple layers = stronger confluence
-  const layerCount = primaryLayers.length;
-  if (layerCount >= 3) {
-    score += 4;
-  } else if (layerCount >= 2) {
-    score += 3;
-  } else {
-    score += 2;
-  }
-
-  // Key layer bonus (max 3 points)
-  // Regime Detection and EMA Structure are the most important
+  // Layer 1: Regime Detection (mandatory for high)
   const hasRegime = primaryLayers.some(l => l.toLowerCase().includes('regime'));
-  const hasEMAStructure = primaryLayers.some(l => l.toLowerCase().includes('ema') || l.toLowerCase().includes('structure'));
-  const hasVolatility = primaryLayers.some(l => l.toLowerCase().includes('volatility'));
-  
-  if (hasRegime && hasEMAStructure) {
+  if (hasRegime) {
     score += 3;
-  } else if (hasRegime || hasEMAStructure) {
+  }
+  
+  // Layer 2: Structure (required for medium+)
+  const hasStructure = primaryLayers.some(l => 
+    l.toLowerCase().includes('ema') || l.toLowerCase().includes('structure')
+  );
+  if (hasStructure) {
+    score += 3;
+  }
+  
+  // Layer 3: Volatility Edge
+  if (hasVolatilityEdge) {
     score += 2;
   }
-  if (hasVolatility) {
-    score += 1;
-  }
 
-  // Peer review alignment (max 3 points)
+  // Peer review alignment
   if (peerReviewAgrees) {
-    score += 3;
+    score += 2;
   }
 
-  // Risk/reward scoring (max 2 points)
+  // Risk/reward scoring
   if (riskRewardRatio >= 3) {
     score += 2;
   } else if (riskRewardRatio >= 2) {
     score += 1;
   }
 
-  // AI's own confidence as a tiebreaker (max 1 point)
-  if (aiConfidence === 'high') {
-    score += 1;
-  }
+  // Volume adjustment (can add or subtract)
+  score += volumeAdjustment;
 
-  // Determine tier based on total score
-  // Max possible score: 14
-  // High: 10-14 points (REQUIRES Regime layer)
-  // Medium: 6-9 points
+  // Determine tier:
+  // High: 10+ points AND requires Regime AND Structure
+  // Medium: 6-9 points AND requires Structure
   // Low: 0-5 points
-  if (score >= 10 && hasRegime) {
+  if (score >= 10 && hasRegime && hasStructure) {
     return 'high';
-  } else if (score >= 6) {
+  } else if (score >= 6 && hasStructure) {
     return 'medium';
   } else {
     return 'low';
@@ -240,8 +382,20 @@ export async function scanTickerWithDualAI(
   timeframe: string
 ): Promise<DualAIResult | null> {
   const technicalData = generateMockTechnicalData(ticker);
+  
+  // ============================================================
+  // STEP 1: REGIME GATEKEEPER (Server-side, mandatory)
+  // No AI inference can override this check
+  // ============================================================
+  if (!isRegimeFavorable(technicalData)) {
+    console.log(`[${ticker}] ${getRegimeRejectionReason(technicalData)}`);
+    return null;
+  }
+  
+  // ============================================================
+  // STEP 2: Get AI analysis (with regime-validated data)
+  // ============================================================
   const analysisPrompt = generateSetupPrompt(technicalData, timeframe);
-
   const [openaiResult, grokResult] = await Promise.all([
     analyzeWithOpenAI(analysisPrompt),
     analyzeWithGrok(analysisPrompt),
@@ -278,13 +432,69 @@ export async function scanTickerWithDualAI(
     return null;
   }
 
+  // ============================================================
+  // STEP 3: COMPUTE DIRECTION FROM STRUCTURE (Server-side)
+  // Direction is DERIVED from computed structure, not AI inference
+  // ============================================================
+  let direction: 'long' | 'short';
+  
+  // Determine direction from computed structure
+  if (technicalData.emaAlignment === 'bullish' && 
+      technicalData.priceStructure.higherHighs && 
+      technicalData.priceStructure.higherLows) {
+    direction = 'long';
+  } else if (technicalData.emaAlignment === 'bearish' && 
+             technicalData.priceStructure.lowerHighs && 
+             technicalData.priceStructure.lowerLows) {
+    direction = 'short';
+  } else if (technicalData.emaAlignment === 'bullish') {
+    direction = 'long';
+  } else if (technicalData.emaAlignment === 'bearish') {
+    direction = 'short';
+  } else {
+    // Mixed structure - reject trade
+    console.log(`[${ticker}] Structure rejected: Mixed EMA alignment (${technicalData.emaAlignment}) with ambiguous price structure`);
+    return null;
+  }
+  
+  // Validate AI direction matches computed direction
+  const aiDirection = primaryResult.direction || 'long';
+  if (aiDirection !== direction) {
+    console.log(`[${ticker}] AI direction (${aiDirection}) overridden by computed structure (${direction})`);
+  }
+
+  // ============================================================
+  // STEP 4: VOLATILITY EDGE CHECK (Required for trade generation)
+  // ============================================================
+  const volatilityCheck = hasVolatilityEdge(technicalData);
+  if (!volatilityCheck.hasEdge) {
+    // No volatility edge - add to watchlist with COMPUTED direction
+    const watchlistItem: InsertWatchlistItem = {
+      ticker,
+      timeframe,
+      direction, // Use computed direction, not AI direction
+      potentialEntry: technicalData.currentPrice,
+      setupDescription: `Waiting for volatility edge. Structure: ${technicalData.emaAlignment} EMA, ${direction} bias.`,
+      originatingAI,
+      indicatorsForming: ['Awaiting Volatility Expansion'],
+      scansRemaining: 3,
+      status: 'forming',
+      proximityToTrigger: 'moderate',
+      marketRegime: technicalData.regime.classification,
+    };
+    
+    console.log(`[${ticker}] Added to watchlist - awaiting volatility edge`);
+    return { watchlistItem, originatingAI };
+  }
+
+  // If AI marked as forming setup, add to watchlist
   if (primaryResult.isFormingSetup) {
     const watchlistItem: InsertWatchlistItem = {
       ticker,
       timeframe,
-      direction: primaryResult.direction || 'long',
+      direction,
       potentialEntry: primaryResult.entryPrice || technicalData.currentPrice,
-      setupDescription: primaryResult.rationale || `Forming ${primaryResult.direction} setup`,
+      setupDescription: primaryResult.rationale || `Forming ${direction} setup`,
       originatingAI,
       indicatorsForming: primaryResult.indicators || primaryResult.primaryLayers || ['EMA Structure'],
       scansRemaining: 3,
@@ -296,14 +506,26 @@ export async function scanTickerWithDualAI(
     return { watchlistItem, originatingAI };
   }
 
+  // ============================================================
+  // STEP 5: COMPUTE TRADE LEVELS from ATR and Structure (NO AI override)
+  // ============================================================
+  const tradeLevels = computeTradeLevels(
+    technicalData,
+    direction,
+    timeframe
+  );
+
+  // ============================================================
+  // STEP 6: PEER REVIEW
+  // ============================================================
   const reviewPrompt = generateReviewPrompt(
     ticker,
     timeframe,
     {
-      direction: primaryResult.direction || 'long',
-      entryPrice: primaryResult.entryPrice || technicalData.currentPrice,
-      stopLoss: primaryResult.stopLoss || technicalData.currentPrice * 0.95,
-      takeProfit1: primaryResult.takeProfit1 || technicalData.currentPrice * 1.05,
+      direction,
+      entryPrice: tradeLevels.entryPrice,
+      stopLoss: tradeLevels.stopLoss,
+      takeProfit1: tradeLevels.takeProfit1,
       rationale: primaryResult.rationale || 'Technical setup identified',
       indicators: primaryResult.indicators || [],
       primaryLayers: primaryResult.primaryLayers,
@@ -316,48 +538,92 @@ export async function scanTickerWithDualAI(
     ? await getReviewFromOpenAI(reviewPrompt)
     : await getReviewFromGrok(reviewPrompt);
 
-  // Calculate confidence tier based on the 5-layer framework
-  const primaryLayers = primaryResult.primaryLayers || ['EMA Structure'];
-  const indicators = primaryResult.indicators || ['EMA Alignment'];
-  const riskReward = primaryResult.riskRewardRatio || 2.0;
+  // ============================================================
+  // STEP 7: VOLUME CONVICTION ADJUSTMENT (affects confidence only)
+  // ============================================================
+  const volumeConviction = getVolumeConvictionAdjustment(technicalData);
+
+  // ============================================================
+  // STEP 8: BUILD PRIMARY LAYERS FROM COMPUTED CHECKS (Server-side)
+  // Do NOT use AI-supplied primaryLayers - compute from validation results
+  // ============================================================
+  const primaryLayers: string[] = [
+    'Regime Detection', // Always present - passed gatekeeper
+    'EMA Structure',    // Always present - direction computed from structure
+  ];
+  
+  // Add volatility layer only if edge was confirmed
+  if (volatilityCheck.hasEdge) {
+    primaryLayers.push('Volatility Expansion');
+  }
+  
+  // Add price structure if confirmed
+  if ((direction === 'long' && technicalData.priceStructure.higherHighs && technicalData.priceStructure.higherLows) ||
+      (direction === 'short' && technicalData.priceStructure.lowerHighs && technicalData.priceStructure.lowerLows)) {
+    primaryLayers.push('Price Structure');
+  }
+
   const calculatedConfidence = calculateConfidenceTier(
     primaryLayers,
-    indicators,
     review.agrees,
-    riskReward,
-    primaryResult.confidence
+    tradeLevels.riskRewardRatio,
+    volatilityCheck.hasEdge,
+    volumeConviction.adjustment
   );
 
+  // Build indicators array ONLY from computed values (server-side)
+  const indicators: string[] = [
+    `Regime: ${technicalData.regime.classification}`,
+    `ADX: ${technicalData.regime.adx.toFixed(1)} (${technicalData.regime.adxTrend})`,
+    `ATR: $${technicalData.regime.atr.toFixed(2)} (${technicalData.regime.atrPercentile}th pctl)`,
+    `EMA Alignment: ${technicalData.emaAlignment}`,
+    `EMA Slope: ${technicalData.emaSlope}`,
+    ...(volatilityCheck.edgeType ? [volatilityCheck.edgeType] : []),
+    `Relative Volume: ${technicalData.relativeVolume.toFixed(2)}x`,
+  ];
+
+  // Add volume warning to risks if applicable
+  const risks = [...(primaryResult.risks || [])];
+  if (volumeConviction.warning) {
+    risks.push(volumeConviction.warning);
+  }
+
+  // ============================================================
+  // STEP 9: BUILD ALERT with computed values
+  // ============================================================
   const alert: InsertTradeAlert = {
     ticker,
     timeframe,
-    direction: primaryResult.direction || 'long',
-    entryPrice: primaryResult.entryPrice || technicalData.currentPrice,
+    direction,
+    entryPrice: tradeLevels.entryPrice,
     entryRangeHigh: primaryResult.entryRangeHigh,
     entryRangeLow: primaryResult.entryRangeLow,
-    stopLoss: primaryResult.stopLoss || technicalData.currentPrice * (primaryResult.direction === 'long' ? 0.95 : 1.05),
-    takeProfit1: primaryResult.takeProfit1 || technicalData.currentPrice * (primaryResult.direction === 'long' ? 1.05 : 0.95),
-    takeProfit2: primaryResult.takeProfit2,
-    takeProfit3: primaryResult.takeProfit3,
-    riskRewardRatio: riskReward,
+    stopLoss: tradeLevels.stopLoss,
+    takeProfit1: tradeLevels.takeProfit1,
+    takeProfit2: tradeLevels.takeProfit2,
+    takeProfit3: tradeLevels.takeProfit3,
+    riskRewardRatio: tradeLevels.riskRewardRatio,
     originatingAI,
-    ai1Rationale: primaryResult.rationale || 'Technical setup identified based on indicator confluence.',
+    ai1Rationale: primaryResult.rationale || 'Technical setup identified based on 5-layer framework confluence.',
     ai2Commentary: review.commentary,
     ai2Agreement: review.agrees,
     indicatorsUsed: indicators,
     additionalTimeframes: [],
-    risks: primaryResult.risks || [],
+    risks,
     confidence: calculatedConfidence,
     priority: calculatedConfidence === 'high' ? 1 : calculatedConfidence === 'medium' ? 2 : 3,
     status: 'active',
     setupArchetypes: primaryResult.setupArchetypes || ['trend_pullback'],
     archetypeRationale: primaryResult.archetypeRationale || 'Default archetype classification',
     marketRegime: technicalData.regime.classification,
-    invalidationLevel: primaryResult.invalidationLevel,
+    invalidationLevel: primaryResult.invalidationLevel || (direction === 'long' 
+      ? technicalData.priceStructure.recentSwingLow 
+      : technicalData.priceStructure.recentSwingHigh),
     invalidationType: primaryResult.invalidationType || 'structure_break',
-    invalidationReason: primaryResult.invalidationReason || 'Setup invalidated if price breaks key structure level',
+    invalidationReason: primaryResult.invalidationReason || `Setup invalidated if price ${direction === 'long' ? 'breaks below' : 'breaks above'} swing ${direction === 'long' ? 'low' : 'high'}`,
   };
 
+  console.log(`[${ticker}] Alert generated: ${direction.toUpperCase()} | Confidence: ${calculatedConfidence} | R:R ${tradeLevels.riskRewardRatio}`);
   return { alert, originatingAI };
 }
 

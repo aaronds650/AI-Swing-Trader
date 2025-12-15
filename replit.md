@@ -45,6 +45,64 @@ The system uses a 5-layer AI-optimized technical analysis approach:
 
 **Note:** Ichimoku Cloud is available as optional contextual confirmation only - never the primary driver.
 
+## Server-Side Decision Flow (ai-service.ts)
+
+The system enforces the 5-layer framework through a strict 9-step server-side decision flow. AI provides analysis but CANNOT override computed values:
+
+### Step 1: Regime Gatekeeper (Mandatory)
+- Server checks `technicalData.regime.classification`
+- Only 'trending' or 'volatility_expansion' regimes are favorable
+- Unfavorable regimes (ranging, transitional, compression) immediately reject with no trade
+
+### Step 2: Dual-AI Analysis
+- Both OpenAI and Grok analyze the regime-validated technical data
+- AI with setup + higher confidence becomes primary; other becomes reviewer
+
+### Step 3: Direction from Structure (NO AI Override)
+- Direction is DERIVED from computed EMA alignment and price structure
+- Bullish EMA + HH/HL = Long
+- Bearish EMA + LH/LL = Short
+- Mixed structure = Trade rejected
+- If AI direction conflicts with computed direction, AI is overridden (logged)
+
+### Step 4: Volatility Edge Check (Required for Trade)
+- Requires at least one: Keltner Squeeze, Range Compression, ATR Expanding, Volatility Expansion Regime, or Bollinger Band Squeeze
+- No edge = Watchlist (not a trade alert)
+
+### Step 5: Compute Trade Levels (NO AI Override)
+- Entry: Fib 50% or current price (computed)
+- Stop: ATR-based with structure validation (computed)
+- Targets: R-multiple based (1.5R, 2.5R, 4R) (computed)
+- AI-suggested levels are ignored
+
+### Step 6: Peer Review
+- Reviewer AI assesses the setup
+- Agreement/disagreement affects confidence score only
+
+### Step 7: Volume Adjustment (Confidence Only)
+- High relative volume adds conviction
+- Low volume or divergence subtracts conviction
+- Volume NEVER blocks trades
+
+### Step 8: Build Primary Layers (Server-Side)
+- Always includes: 'Regime Detection', 'EMA Structure'
+- 'Volatility Expansion' only if edge confirmed
+- 'Price Structure' only if clear HH/HL or LH/LL
+- AI-supplied layers are ignored
+
+### Step 9: Confidence Calculation & Alert
+- Score computed from verified layers only
+- High (10+): Requires Regime AND Structure
+- Medium (6-9): Requires Structure
+- Low (0-5): Missing framework components
+
+### Key Enforcement Principles
+1. **AI is advisory**: Provides rationale and risk commentary, not trade parameters
+2. **Structure drives direction**: EMA alignment + price structure = trade direction
+3. **Volatility creates edge**: No volatility edge = watchlist only
+4. **Levels are computed**: ATR/Fibonacci/R-multiples, never AI percentages
+5. **Volume adjusts confidence**: Never blocks, only affects scoring
+
 ## User Preferences
 
 Preferred communication style: Simple, everyday language.

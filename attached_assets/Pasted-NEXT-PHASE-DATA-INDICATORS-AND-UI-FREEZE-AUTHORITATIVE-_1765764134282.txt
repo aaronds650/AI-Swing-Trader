@@ -1,0 +1,94 @@
+NEXT PHASE — DATA, INDICATORS, AND UI FREEZE (AUTHORITATIVE INSTRUCTION)
+
+This prompt combines Steps 2–4 and should be treated as a single execution phase.
+
+==============================
+STEP 2 — REPLACE MOCK MARKET DATA
+==============================
+
+Replace all mocked or simulated market data with real market data.
+
+Preferred data provider: Polygon.io (US equities).
+
+Requirements:
+- Pull OHLCV data for:
+  - Daily
+  - 4H
+  - 1H
+- Support intraday + daily history sufficient for indicator lookbacks
+- Fetch volume, VWAP, and price data reliably
+- Fundamentals are optional for now (do not prioritize them)
+
+Architecture requirements:
+- Separate concerns cleanly:
+  - Data fetching layer
+  - Indicator computation layer
+  - AI reasoning / decision layer
+- Implement basic caching to avoid unnecessary API calls
+- No scraping or unofficial data sources
+
+==============================
+STEP 3 — INDICATOR COMPUTATION (NON-NEGOTIABLE)
+==============================
+
+All technical indicators MUST be computed programmatically from market data.
+No indicator inference by AI is allowed.
+
+Required indicators (initial set):
+- EMA (multiple periods as needed)
+- ATR
+- ADX
+- Bollinger Bands
+- VWAP
+- Volume metrics (relative volume, volume trends)
+
+Optional / secondary indicators:
+- Ichimoku Cloud (contextual only)
+- OBV / Accumulation-Distribution
+
+Rules:
+- Indicators must be timeframe-specific and correctly aligned
+- No lookahead bias
+- Missing data must be handled explicitly
+- Indicator calculations must be deterministic and testable
+
+Validation requirement:
+After implementation, summarize:
+- How each indicator is calculated
+- Lookback periods
+- Timeframe alignment logic
+- Any assumptions made
+
+==============================
+STEP 4 — UI FREEZE & MINIMIZATION
+==============================
+
+Immediately freeze UI development.
+
+Reduce UI to the bare minimum required to:
+- Display a list of current alerts
+- Display a list of watchlist items
+
+Explicitly do NOT:
+- Build dashboards
+- Add charts
+- Add styling or design systems
+- Expand navigation or pages
+
+Treat the system as:
+A backend-first, engine-driven trading system with a thin output layer.
+
+UI is not a priority and should not receive further development effort during this phase.
+
+==============================
+FINAL CONFIRMATION REQUIRED
+==============================
+
+Once complete, provide:
+1. Confirmation that mock data is fully removed
+2. Confirmation that indicators are mathematically computed
+3. A short summary of the final data → indicator → AI decision flow
+4. Confirmation that UI work is frozen
+
+Do not proceed to notifications, email, or learning features.
+Focus only on correctness, data integrity, and architectural clarity.
