@@ -1,0 +1,84 @@
+NEXT STEP — RATE LIMITING + PIPELINE STABILITY (DO NOT ADD FEATURES)
+
+Goal:
+Ensure the real-market data → indicator → AI decision pipeline runs reliably without hitting API limits, and make system health obvious even when no trade setups exist.
+
+==============================
+STEP 1 — RATE LIMIT PROTECTION (REQUIRED)
+==============================
+
+Implement proper rate limiting for Polygon.io API usage.
+
+Requirements:
+- Respect free-tier limits (5 requests per minute)
+- Queue symbol requests instead of failing
+- Add configurable delay (e.g., 12–15 seconds between calls)
+- Prevent 429 errors entirely
+- Log when requests are delayed vs skipped
+
+This must apply to:
+- Full universe scans
+- Watchlist scans
+- Validation scans
+
+No parallel Polygon requests.
+
+==============================
+STEP 2 — PIPELINE HEALTH LOGGING
+==============================
+
+Add explicit logging so we can confirm the system is working even when:
+- No trades are generated
+- Market conditions are unfavorable
+
+For each scan, log:
+- Symbols processed
+- Data fetch success/failure
+- Indicators computed successfully
+- Rejection reason (regime, volatility, structure, etc.)
+- Watchlist additions
+- Full alerts generated (even if zero)
+
+Output a concise scan summary at the end of each run.
+
+==============================
+STEP 3 — VALIDATION MODE (NO TRADES REQUIRED)
+==============================
+
+Add or preserve a validation mode that:
+- Runs the full pipeline on a small symbol set (e.g., 5–10 stocks)
+- Confirms:
+  - Market data retrieval works
+  - Indicators compute correctly
+  - Decision layers execute in order
+- Reports PASS/FAIL per pipeline stage
+
+This mode exists ONLY to verify correctness, not to find trades.
+
+==============================
+STEP 4 — EXPLICIT NON-GOALS
+==============================
+
+Do NOT:
+- Add UI features
+- Add notifications
+- Add new indicators
+- Change AI decision logic
+- Optimize trade frequency
+
+Focus only on:
+- Stability
+- Correctness
+- Observability
+
+==============================
+FINAL OUTPUT REQUIRED
+==============================
+
+When complete, provide:
+1. Confirmation rate limits are respected
+2. Example scan summary output
+3. Confirmation that zero-trade scans are handled correctly
+4. Confirmation validation mode runs without errors
+
+Stop after this step.

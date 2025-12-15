@@ -91,7 +91,7 @@ export async function runFullScan(): Promise<{ alertsCreated: number; watchlistA
 
         scanned++;
         await storage.updateScanProgress(scanned, alertsCreated);
-        
+        // Rate limiting is handled by polygon-client.ts - minimal delay for iteration
         await new Promise(resolve => setTimeout(resolve, 50));
       }
     }
@@ -160,6 +160,7 @@ export async function runWatchlistScan(): Promise<{ alertsCreated: number; updat
       }
 
       await storage.updateScanProgress(i + 1, alertsCreated);
+      // Rate limiting is handled by polygon-client.ts - minimal delay for iteration
       await new Promise(resolve => setTimeout(resolve, 50));
     }
 

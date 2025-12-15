@@ -64,6 +64,51 @@ const CACHE_TTL: Record<string, number> = {
 // Polygon API configuration
 const API_BASE_URL = 'https://api.polygon.io';
 
+// Rate limiter for Polygon API (5 requests per minute max for free tier)
+// Uses a mutex-based queue to guarantee serialization even under concurrent calls
+class RateLimiter {
+  private lastRequestTime: number = 0;
+  private readonly minDelayMs: number;
+  private queue: Promise<void> = Promise.resolve();
+  
+  constructor(requestsPerMinute: number = 5) {
+    // 60000ms / 5 req = 12000ms minimum + 1000ms buffer = 13000ms between requests
+    this.minDelayMs = Math.ceil(60000 / requestsPerMinute) + 1000;
+  }
+  
+  async waitForSlot(): Promise<void> {
+    // Chain this request onto the queue to serialize all API calls
+    const previousQueue = this.queue;
+    let resolveSlot: () => void;
+    
+    // Create a new promise for this slot in the queue
+    this.queue = new Promise(resolve => {
+      resolveSlot = resolve;
+    });
+    
+    // Wait for previous requests to complete
+    await previousQueue;
+    
+    // Now we have exclusive access - check timing
+    const now = Date.now();
+    const timeSinceLastRequest = now - this.lastRequestTime;
+    
+    if (timeSinceLastRequest < this.minDelayMs) {
+      const waitTime = this.minDelayMs - timeSinceLastRequest;
+      console.log(`[Polygon] Rate limiting: waiting ${(waitTime/1000).toFixed(1)}s before next request`);
+      await new Promise(resolve => setTimeout(resolve, waitTime));
+    }
+    
+    this.lastRequestTime = Date.now();
+    
+    // Release the slot after request completes (caller should await their fetch first)
+    // We release immediately so next request can start waiting
+    resolveSlot!();
+  }
+}
+
+const rateLimiter = new RateLimiter(5);
+
 function getApiKey(): string {
   const apiKey = process.env.POLYGON_API_KEY;
   if (!apiKey) {
@@ -145,6 +190,9 @@ export async function fetchOHLCV(
   const url = `${API_BASE_URL}/v2/aggs/ticker/${ticker}/range/${multiplier}/${timespan}/${from}/${to}?adjusted=true&sort=asc&limit=5000&apiKey=${apiKey}`;
   
   try {
+    // Wait for rate limiter before making request
+    await rateLimiter.waitForSlot();
+    
     const response = await fetch(url);
     
     if (!response.ok) {
@@ -198,34 +246,22 @@ export async function fetchOHLCV(
 
 /**
  * Fetch OHLCV data for multiple tickers (with rate limiting)
+ * Note: Rate limiting is handled by the mutex-based rate limiter in fetchOHLCV,
+ * so requests are automatically serialized with proper delays.
  */
 export async function fetchMultipleOHLCV(
   tickers: string[],
-  timeframe: 'daily' | '4h' | '1h',
-  concurrency: number = 5
+  timeframe: 'daily' | '4h' | '1h'
 ): Promise<Map<string, OHLCVData>> {
   const results = new Map<string, OHLCVData>();
   
-  // Process in batches to respect rate limits
-  for (let i = 0; i < tickers.length; i += concurrency) {
-    const batch = tickers.slice(i, i + concurrency);
-    
-    const batchResults = await Promise.allSettled(
-      batch.map(ticker => fetchOHLCV(ticker, timeframe))
-    );
-    
-    batchResults.forEach((result, index) => {
-      const ticker = batch[index];
-      if (result.status === 'fulfilled') {
-        results.set(ticker, result.value);
-      } else {
-        console.error(`[Polygon] Failed to fetch ${ticker}:`, result.reason);
-      }
-    });
-    
-    // Small delay between batches to respect rate limits
-    if (i + concurrency < tickers.length) {
-      await new Promise(resolve => setTimeout(resolve, 200));
+  // Process sequentially - rate limiter handles timing automatically
+  for (const ticker of tickers) {
+    try {
+      const data = await fetchOHLCV(ticker, timeframe);
+      results.set(ticker, data);
+    } catch (error) {
+      console.error(`[Polygon] Failed to fetch ${ticker}:`, error);
     }
   }
   

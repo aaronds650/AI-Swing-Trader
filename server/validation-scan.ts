@@ -293,8 +293,7 @@ export async function runValidationScan(): Promise<{
     } else if (result.outcome === 'alert') {
       summary.fullAlertsGenerated++;
     }
-
-    await new Promise(resolve => setTimeout(resolve, 250));
+    // Rate limiting is handled by polygon-client.ts - no additional delay needed
   }
 
   console.log('\n' + '='.repeat(80));
