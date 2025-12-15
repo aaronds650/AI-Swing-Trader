@@ -2,7 +2,7 @@ import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { runFullScan, runWatchlistScan, initializeScheduler, getScanningStatus } from "./scheduler";
-import { insertTradeAlertSchema, insertTradeOutcomeSchema } from "@shared/schema";
+import { insertTradeAlertSchema, insertTradeOutcomeSchema, insertNotificationSettingsSchema } from "@shared/schema";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -324,6 +324,36 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching analytics:", error);
       res.status(500).json({ error: "Failed to fetch analytics" });
+    }
+  });
+
+  app.get("/api/notification-settings", async (req: Request, res: Response) => {
+    try {
+      const settings = await storage.getNotificationSettings();
+      res.json(settings || { 
+        email: null, 
+        emailEnabled: false, 
+        highConfidenceOnly: true, 
+        includeWatchlistReady: false 
+      });
+    } catch (error) {
+      console.error("Error fetching notification settings:", error);
+      res.status(500).json({ error: "Failed to fetch notification settings" });
+    }
+  });
+
+  app.post("/api/notification-settings", async (req: Request, res: Response) => {
+    try {
+      const parsed = insertNotificationSettingsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid settings data", details: parsed.error.errors });
+      }
+      
+      const settings = await storage.updateNotificationSettings(parsed.data);
+      res.json(settings);
+    } catch (error) {
+      console.error("Error updating notification settings:", error);
+      res.status(500).json({ error: "Failed to update notification settings" });
     }
   });
 

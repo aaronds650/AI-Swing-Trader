@@ -5,7 +5,8 @@ import {
   type ScanStatus, type InsertScanStatus,
   type ScanStatusDisplay,
   type TradeOutcome, type InsertTradeOutcome,
-  users, tradeAlerts, watchlistItems, scanStatus, tradeOutcomes
+  type NotificationSettings, type InsertNotificationSettings,
+  users, tradeAlerts, watchlistItems, scanStatus, tradeOutcomes, notificationSettings
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, or, gte, sql } from "drizzle-orm";
@@ -44,6 +45,9 @@ export interface IStorage {
   getOutcomesByAlertId(alertId: string): Promise<TradeOutcome[]>;
   getAllOutcomes(): Promise<TradeOutcome[]>;
   createOutcome(outcome: InsertTradeOutcome): Promise<TradeOutcome>;
+  
+  getNotificationSettings(): Promise<NotificationSettings | undefined>;
+  updateNotificationSettings(settings: InsertNotificationSettings): Promise<NotificationSettings>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -309,6 +313,25 @@ export class DatabaseStorage implements IStorage {
     const [outcome] = await db.insert(tradeOutcomes).values(insertOutcome).returning();
     await this.updateAlertStatus(insertOutcome.alertId, 'closed');
     return outcome;
+  }
+
+  async getNotificationSettings(): Promise<NotificationSettings | undefined> {
+    const [settings] = await db.select().from(notificationSettings).limit(1);
+    return settings || undefined;
+  }
+
+  async updateNotificationSettings(settings: InsertNotificationSettings): Promise<NotificationSettings> {
+    const existing = await this.getNotificationSettings();
+    if (existing) {
+      const [updated] = await db.update(notificationSettings)
+        .set({ ...settings, updatedAt: new Date() })
+        .where(eq(notificationSettings.id, existing.id))
+        .returning();
+      return updated;
+    } else {
+      const [created] = await db.insert(notificationSettings).values(settings).returning();
+      return created;
+    }
   }
 }
 

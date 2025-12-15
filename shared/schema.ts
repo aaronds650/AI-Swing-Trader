@@ -119,6 +119,24 @@ export const insertUserSchema = createInsertSchema(users).pick({
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
 
+// Notification Settings - email notification preferences
+export const notificationSettings = pgTable("notification_settings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  email: text("email"),
+  emailEnabled: boolean("email_enabled").default(false).notNull(),
+  highConfidenceOnly: boolean("high_confidence_only").default(true).notNull(),
+  includeWatchlistReady: boolean("include_watchlist_ready").default(false).notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertNotificationSettingsSchema = createInsertSchema(notificationSettings).omit({
+  id: true,
+  updatedAt: true,
+});
+
+export type InsertNotificationSettings = z.infer<typeof insertNotificationSettingsSchema>;
+export type NotificationSettings = typeof notificationSettings.$inferSelect;
+
 // Frontend-only types for UI state
 export interface ScanStatusDisplay {
   isScanning: boolean;
