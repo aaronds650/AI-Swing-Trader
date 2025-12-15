@@ -30,6 +30,7 @@ export const tradeAlerts = pgTable("trade_alerts", {
   status: text("status").notNull().default("active"), // 'active', 'expired', 'triggered'
   setupArchetypes: text("setup_archetypes").array(), // AI-only metadata for learning: 'trend_pullback', 'break_and_retest', etc.
   archetypeRationale: text("archetype_rationale"), // AI explanation of why archetype applies
+  marketRegime: text("market_regime"), // AI-only metadata: 'trending', 'ranging', 'transitional', 'volatility_compression', 'volatility_expansion'
 });
 
 export const insertTradeAlertSchema = createInsertSchema(tradeAlerts).omit({
@@ -55,6 +56,7 @@ export const watchlistItems = pgTable("watchlist_items", {
   addedAt: timestamp("added_at").defaultNow().notNull(),
   status: text("status").notNull().default("forming"), // 'forming', 'ready', 'invalidated', 'expired'
   proximityToTrigger: text("proximity_to_trigger"), // 'close', 'moderate', 'far'
+  marketRegime: text("market_regime"), // AI-only metadata: 'trending', 'ranging', 'transitional', 'volatility_compression', 'volatility_expansion'
 });
 
 export const insertWatchlistItemSchema = createInsertSchema(watchlistItems).omit({

@@ -288,6 +288,7 @@ export async function scanTickerWithDualAI(
       scansRemaining: 3,
       status: 'forming',
       proximityToTrigger: primaryResult.proximityToTrigger || 'moderate',
+      marketRegime: technicalData.regime.classification,
     };
 
     return { watchlistItem, originatingAI };
@@ -349,6 +350,7 @@ export async function scanTickerWithDualAI(
     status: 'active',
     setupArchetypes: primaryResult.setupArchetypes || ['trend_pullback'],
     archetypeRationale: primaryResult.archetypeRationale || 'Default archetype classification',
+    marketRegime: technicalData.regime.classification,
   };
 
   return { alert, originatingAI };
